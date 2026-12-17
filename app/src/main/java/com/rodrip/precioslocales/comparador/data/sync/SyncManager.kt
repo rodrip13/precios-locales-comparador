@@ -82,7 +82,11 @@ class SyncManager(
         }
 
         // ── FASE 2: PULL productos ────────────────────────────────────────────
-        val since = syncPreferences.getLastSyncedAtOnce()
+        // Margen de solapamiento: se pide un poco más de lo que se synced la
+        // última vez, así un producto publicado justo en el borde de la marca
+        // no se pierde y se tolera un desfasaje de reloj de hasta 5 minutos
+        // entre dispositivos. Los repetidos son idempotentes.
+        val since = syncPreferences.getLastSyncedAtOnce() - PULL_OVERLAP_MS
         Log.d(TAG, "Buscando novedades en la nube desde: $since")
         var pullOk = true
         val remoteProducts = try {
@@ -147,5 +151,23 @@ class SyncManager(
             skippedDuplicates = skipped,
             errors = errors
         )
+    }
+
+    companion object {
+        /**
+         * Margen de solapamiento del pull, en milisegundos (5 minutos).
+         *
+         * Cubre dos cosas: un producto publicado justo en el borde de la marca
+         * de sync no se pierde, y se tolera un desfasaje de reloj de hasta
+         * 5 minutos entre dispositivos (el `updatedAt` lo pone el dispositivo
+         * que sube, no el servidor).
+         *
+         * Limitación conocida: un desfase mayor a 5 minutos sigue sin cubrirse.
+         * Arreglarlo de verdad requiere pasar `updatedAt` a
+         * `FieldValue.serverTimestamp()`, lo que obliga a migrar el tipo del
+         * watermark local (Long → Timestamp), el `toDto()` y las reglas, y a
+         * backfillear los documentos existentes. Queda como item propio.
+         */
+        const val PULL_OVERLAP_MS = 5 * 60 * 1000L
     }
 }
