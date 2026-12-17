@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 5,
-    "identityHash": "093555b0a3079bc0b615affb7e637609",
+    "identityHash": "6f53b94202743ebabefee2b76446bbe5",
     "entities": [
       {
         "tableName": "stores",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `address` TEXT NOT NULL, `hours` TEXT NOT NULL, `latitude` REAL NOT NULL, `longitude` REAL NOT NULL, `department` TEXT NOT NULL, `localidad` TEXT NOT NULL, `remoteId` TEXT, `uploadedBy` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `address` TEXT NOT NULL, `hours` TEXT NOT NULL, `latitude` REAL NOT NULL, `longitude` REAL NOT NULL, `department` TEXT NOT NULL, `localidad` TEXT NOT NULL)",
         "fields": [
           {
             "fieldPath": "id",
@@ -54,24 +54,6 @@
             "fieldPath": "localidad",
             "columnName": "localidad",
             "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "remoteId",
-            "columnName": "remoteId",
-            "affinity": "TEXT",
-            "notNull": false
-          },
-          {
-            "fieldPath": "uploadedBy",
-            "columnName": "uploadedBy",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "updatedAt",
-            "columnName": "updatedAt",
-            "affinity": "INTEGER",
             "notNull": true
           }
         ],
@@ -261,7 +243,7 @@
     "views": [],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '093555b0a3079bc0b615affb7e637609')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '6f53b94202743ebabefee2b76446bbe5')"
     ]
   }
 }
