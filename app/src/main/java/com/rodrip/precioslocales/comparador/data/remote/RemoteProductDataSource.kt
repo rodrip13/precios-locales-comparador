@@ -41,8 +41,13 @@ class RemoteProductDataSource(private val context: Context) {
                 .await()
             snapshot.documents.firstOrNull()?.toDto()
         } catch (e: Exception) {
-            e.printStackTrace()
-            null
+            // `null` significa "la consulta funcionó y no encontró nada".
+            // Un fallo de red se distingue para que la UI no lo muestre como
+            // "producto inexistente".
+            if (RemoteUnavailableException.isConnectivityFailure(e)) {
+                throw RemoteUnavailableException("Sin conexión con Firestore: ${e.message}", e)
+            }
+            throw e
         }
     }
 
@@ -66,8 +71,11 @@ class RemoteProductDataSource(private val context: Context) {
                 .await()
             snapshot.documents.mapNotNull { it.toDto() }
         } catch (e: Exception) {
-            e.printStackTrace()
-            emptyList()
+            // `emptyList()` significa "la consulta funcionó y no encontró nada".
+            if (RemoteUnavailableException.isConnectivityFailure(e)) {
+                throw RemoteUnavailableException("Sin conexión con Firestore: ${e.message}", e)
+            }
+            throw e
         }
     }
 
@@ -185,8 +193,14 @@ class RemoteProductDataSource(private val context: Context) {
                 .await()
             snapshot.documents.mapNotNull { it.toDto() }
         } catch (e: Exception) {
-            e.printStackTrace()
-            emptyList()
+            // El pull NUNCA devuelve una lista vacía por error: si no se puede
+            // traer el catálogo, el error tiene que llegar a la UI. Si se
+            // devuelve emptyList() la sync avanzaría la marca de tiempo y los
+            // productos que faltan nunca se volverían a pedir.
+            if (RemoteUnavailableException.isConnectivityFailure(e)) {
+                throw RemoteUnavailableException("Sin conexión con Firestore: ${e.message}", e)
+            }
+            throw e
         }
     }
 

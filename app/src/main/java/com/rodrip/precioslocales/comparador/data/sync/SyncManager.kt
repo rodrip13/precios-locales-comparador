@@ -84,7 +84,18 @@ class SyncManager(
         // ── FASE 2: PULL productos ────────────────────────────────────────────
         val since = syncPreferences.getLastSyncedAtOnce()
         Log.d(TAG, "Buscando novedades en la nube desde: $since")
-        val remoteProducts = remoteDataSource.pullProductsSince(since)
+        var pullOk = true
+        val remoteProducts = try {
+            remoteDataSource.pullProductsSince(since)
+        } catch (e: Exception) {
+            // Si el pull falla, la marca de sync NO se avanza: si se avanzara,
+            // los productos que no se pudieron traer nunca se volverían a pedir
+            // (la sync se saltaría ese rango para siempre).
+            pullOk = false
+            Log.e(TAG, "FASE 2 (PULL) falló: ${e.message}")
+            errors.add("No se pudieron descargar los productos: ${e.message ?: "error desconocido"}")
+            emptyList()
+        }
         Log.d(TAG, "Productos encontrados en la nube: ${remoteProducts.size}")
         for (dto in remoteProducts) {
             val existing = dto.barcode.takeIf { it.isNotBlank() }
@@ -121,7 +132,11 @@ class SyncManager(
             }
         }
 
-        syncPreferences.saveLastSyncedAt(System.currentTimeMillis())
+        if (pullOk) {
+            syncPreferences.saveLastSyncedAt(System.currentTimeMillis())
+        } else {
+            Log.w(TAG, "No se avanza lastSyncedAt porque el pull falló")
+        }
         Log.d(TAG, "Sincronización terminada. Products pushed=$pushed pulled=$pulled")
 
         return SyncResult(

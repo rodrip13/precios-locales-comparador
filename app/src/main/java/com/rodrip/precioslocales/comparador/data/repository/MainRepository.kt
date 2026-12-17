@@ -14,6 +14,7 @@ import com.rodrip.precioslocales.comparador.data.local.entity.RegistroPrecio
 import com.rodrip.precioslocales.comparador.data.local.model.ProductWithPrice
 import com.rodrip.precioslocales.comparador.data.local.model.StoreWithPrice
 import com.rodrip.precioslocales.comparador.data.remote.RemoteProductDataSource
+import com.rodrip.precioslocales.comparador.data.remote.RemoteUnavailableException
 import com.rodrip.precioslocales.comparador.data.util.ImageCompressor
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -95,7 +96,14 @@ class MainRepository(
         emit(localResults)
 
         // 2. Consulta Firestore en paralelo
-        val remoteResults = remoteDataSource?.fetchByName(query) ?: emptyList()
+        val remoteResults = try {
+            remoteDataSource?.fetchByName(query) ?: emptyList()
+        } catch (e: RemoteUnavailableException) {
+            // Sin conexión: se muestran los resultados locales y listo. WS-5
+            // agrega el estado de "sin red" en la UI.
+            Log.w(TAG, "Sin conexión al buscar por nombre: ${e.message}")
+            emptyList()
+        }
         if (remoteResults.isEmpty()) return@flow
 
         // 3. Merge: para cada resultado remoto, ver si el barcode ya existe en Room
@@ -156,7 +164,15 @@ class MainRepository(
         val local = productDao.getProductByBarcode(barcode)
         if (local != null) return ProductLookupResult.Local(local)
 
-        val remote = remoteDataSource?.fetchByBarcode(barcode) ?: return ProductLookupResult.NotFound
+        val remote = try {
+            remoteDataSource?.fetchByBarcode(barcode) ?: return ProductLookupResult.NotFound
+        } catch (e: RemoteUnavailableException) {
+            // Sin conexión no se puede saber si el producto existe: se trata
+            // como "no encontrado" hasta que WS-5 agregue
+            // ProductLookupResult.Offline.
+            Log.w(TAG, "Sin conexión al buscar el producto $barcode: ${e.message}")
+            return ProductLookupResult.NotFound
+        }
 
         val localPhotoUri = remote.photoUrl?.let { url ->
             Log.d(TAG, "Descargando foto para producto encontrado en la nube: $url")

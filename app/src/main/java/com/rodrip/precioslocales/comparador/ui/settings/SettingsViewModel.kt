@@ -55,12 +55,12 @@ class SettingsViewModel(
             _syncState.value = SyncState.Syncing
             try {
                 val result = syncManager.sync()
-                _syncState.value = if (result.errors.isEmpty() || result.pushed > 0 || result.pulled > 0) {
+                _syncState.value = if (result.errors.isEmpty()) {
                     SyncState.Success(result)
-                } else if (result.errors.isNotEmpty()) {
-                    SyncState.Error(result.errors.first())
                 } else {
-                    SyncState.Success(result)
+                    // La sincronización pudo avanzar y aun así tener errores: se
+                    // muestran los errores en vez de un "todo al día" falso.
+                    SyncState.Error(result.errors.joinToString("\n"))
                 }
             } catch (e: Exception) {
                 _syncState.value = SyncState.Error(e.message ?: "Error desconocido")
