@@ -51,6 +51,25 @@ android {
         compose = true
         buildConfig = true
     }
+
+    // Robolectric necesita los recursos y los assets del módulo para poder
+    // correr los tests de migración de Room (MigrationTestHelper).
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+        }
+    }
+
+    // Los schemas exportados por Room (app/schemas) tienen que estar
+    // disponibles como assets para que MigrationTestHelper los encuentre.
+    // Van en el source set `debug` (y no en `test`) porque Robolectric lee los
+    // assets del variant debug —mergeDebugAssets—, no los del source set de
+    // tests. Asi el APK de release no los lleva.
+    sourceSets {
+        getByName("debug") {
+            assets.srcDir("$projectDir/schemas")
+        }
+    }
 }
 
 // Room: exporta el schema a app/schemas/ para que los tests de migración
@@ -96,6 +115,11 @@ dependencies {
     implementation(libs.okhttp)
 
     testImplementation(libs.junit)
+    testImplementation(libs.androidx.room.testing)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.turbine)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))
