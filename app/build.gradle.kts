@@ -29,6 +29,9 @@ android {
             "\"${localProps.getProperty("CLOUDINARY_CLOUD_NAME", "YOUR_CLOUD_NAME")}\"")
         buildConfigField("String", "CLOUDINARY_UPLOAD_PRESET",
             "\"${localProps.getProperty("CLOUDINARY_UPLOAD_PRESET", "YOUR_UPLOAD_PRESET")}\"")
+        // ML Kit Subject Segmentation está en beta. En release no se usa: el
+        // flag se chequea antes de invocar el modelo (ver AddEditProductScreen).
+        buildConfigField("boolean", "ENABLE_SUBJECT_SEGMENTATION", "false")
     }
 
     // ── Firma de release ──────────────────────────────────────────────────────
@@ -59,6 +62,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // En debug sí se usa el recorte automático de sujeto.
+            buildConfigField("boolean", "ENABLE_SUBJECT_SEGMENTATION", "true")
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -66,6 +73,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            buildConfigField("boolean", "ENABLE_SUBJECT_SEGMENTATION", "false")
             if (hasReleaseKeystore) {
                 signingConfig = signingConfigs.getByName("release")
             }
