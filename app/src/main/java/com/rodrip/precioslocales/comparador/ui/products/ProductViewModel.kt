@@ -10,6 +10,7 @@ import com.rodrip.precioslocales.comparador.data.local.model.ProductWithPrice
 import com.rodrip.precioslocales.comparador.data.local.model.StoreWithPrice
 import com.rodrip.precioslocales.comparador.data.repository.MainRepository
 import com.rodrip.precioslocales.comparador.data.repository.ProductLookupResult
+import com.rodrip.precioslocales.comparador.data.repository.ProductSearchResults
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -22,6 +23,8 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -30,7 +33,7 @@ import kotlin.math.abs
 private const val PRICE_EPSILON = 0.001
 
 /** Origen del producto encontrado al escanear un barcode */
-enum class ProductSource { LOCAL, REMOTE, NOT_FOUND }
+enum class ProductSource { LOCAL, REMOTE, NOT_FOUND, OFFLINE }
 
 data class ScannedProductState(
     val product: Producto? = null,
@@ -96,14 +99,31 @@ class ProductViewModel(private val repository: MainRepository) : ViewModel() {
     }
 
     @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
-    val nameSuggestions: StateFlow<List<Producto>> = _nameQuery
+    private val nameSuggestionsFlow: Flow<ProductSearchResults> = _nameQuery
         .debounce(300L)
         .filter { it.length >= 4 }
         .flatMapLatest { query -> repository.searchProductsByName(query) }
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5000), replay = 1)
+
+    /** Sugerencias de nombre (locales y de la nube). */
+    val nameSuggestions: StateFlow<List<Producto>> = nameSuggestionsFlow
+        .map { it.products }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = emptyList()
+        )
+
+    /**
+     * True cuando la última búsqueda por nombre no pudo consultar la nube:
+     * las sugerencias son solo locales y hay que avisarle al usuario.
+     */
+    val nameSuggestionsOffline: StateFlow<Boolean> = nameSuggestionsFlow
+        .map { it.offline }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = false
         )
 
     // ── Escaneo de barcode ────────────────────────────────────────────────────
@@ -121,6 +141,7 @@ class ProductViewModel(private val repository: MainRepository) : ViewModel() {
                 is ProductLookupResult.Local -> ScannedProductState(result.product, ProductSource.LOCAL)
                 is ProductLookupResult.Remote -> ScannedProductState(result.product, ProductSource.REMOTE)
                 is ProductLookupResult.NotFound -> ScannedProductState(null, ProductSource.NOT_FOUND)
+                is ProductLookupResult.Offline -> ScannedProductState(null, ProductSource.OFFLINE)
             }
         }
     }
