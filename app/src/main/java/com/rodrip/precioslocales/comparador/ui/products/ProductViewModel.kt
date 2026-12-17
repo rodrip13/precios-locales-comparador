@@ -17,10 +17,15 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlin.math.abs
+
+/** Tolerancia para comparar precios: evita duplicar filas por ruido de coma flotante. */
+private const val PRICE_EPSILON = 0.001
 
 /** Origen del producto encontrado al escanear un barcode */
 enum class ProductSource { LOCAL, REMOTE, NOT_FOUND }
@@ -124,6 +129,25 @@ class ProductViewModel(private val repository: MainRepository) : ViewModel() {
 
     // ── Guardar producto con precio ───────────────────────────────────────────
 
+    /**
+     * Último precio registrado del producto en el local indicado.
+     * null si ese producto todavía no tiene precios en ese local.
+     */
+    suspend fun getLastPriceAtStore(productId: Long, storeId: Long): Double? =
+        repository.getPriceHistoryForProductAtStore(productId, storeId).first().firstOrNull()?.price
+
+    /**
+     * Guarda el producto (nuevo o edición) con su precio.
+     *
+     * El flujo queda deliberadamente en este orden para que WS-4 enganche el
+     * chequeo de colisión de barcode (issue #8) en un solo punto, sin reescribir
+     * esta función:
+     *
+     *   1. validaciones → 2. barcode → 3. armar el producto →
+     *   4. decidir si va fila al historial → 5. guardar
+     *
+     * @param onError recibe el motivo si el guardado no se puede completar.
+     */
     fun saveProductWithPrice(
         storeId: Long,
         productId: Long = 0,
@@ -134,11 +158,46 @@ class ProductViewModel(private val repository: MainRepository) : ViewModel() {
         price: Double,
         remoteId: String? = null,
         remotePhotoUrl: String? = null,
+        onError: (String) -> Unit = {},
         onSuccess: () -> Unit
     ) {
         viewModelScope.launch {
-            val product = Producto(
-                id = productId,
+            // ── 1. Validaciones ────────────────────────────────────────────
+            if (name.isBlank()) {
+                onError("El nombre del producto es obligatorio")
+                return@launch
+            }
+            if (price <= 0.0) {
+                onError("El precio debe ser mayor a 0")
+                return@launch
+            }
+            if (storeId <= 0L) {
+                onError("Elegí el local comercial")
+                return@launch
+            }
+
+            // ── 2. Barcode ──────────────────────────────────────────────────
+            // PUNTO DE ENGANCHE WS-4 (issue #8): chequeo de colisión de barcode.
+            // Si el barcode ya pertenece a otro producto, reportá con onError(...)
+            // y hacé return@launch sin guardar nada.
+
+            // ── 3. Armado del producto ─────────────────────────────────────
+            // Se parte siempre del producto existente: reconstruir la entidad
+            // desde cero pierde remoteId, remotePhotoUrl y createdAt.
+            val existing = when {
+                productId != 0L -> repository.getProductById(productId)
+                !barcode.isNullOrBlank() -> repository.getProductByBarcode(barcode)
+                else -> null
+            }
+
+            val updated = existing?.copy(
+                barcode = barcode ?: existing.barcode,
+                name = name,
+                weightQuantity = weightQuantity,
+                photoUri = photoUri ?: existing.photoUri,
+                remoteId = remoteId ?: existing.remoteId,
+                remotePhotoUrl = remotePhotoUrl ?: existing.remotePhotoUrl
+            ) ?: Producto(
                 barcode = barcode,
                 name = name,
                 weightQuantity = weightQuantity,
@@ -147,27 +206,28 @@ class ProductViewModel(private val repository: MainRepository) : ViewModel() {
                 remotePhotoUrl = remotePhotoUrl
             )
 
-            val finalProductId = if (productId == 0L) {
-                val existing = barcode?.let { repository.getProductByBarcode(it) }
-                if (existing != null) {
-                    // Merge: preserva remoteId del existente, pero actualiza con datos de nube si hay nuevos
-                    repository.updateProduct(
-                        product.copy(
-                            id = existing.id,
-                            remoteId = remoteId ?: existing.remoteId,
-                            remotePhotoUrl = remotePhotoUrl ?: existing.remotePhotoUrl
-                        )
-                    )
-                    existing.id
-                } else {
-                    repository.insertProduct(product)
-                }
+            // ── 4. ¿Hace falta sumar una fila al historial? ─────────────────
+            // Solo si el precio cambió para ESTE local (el elegido al guardar).
+            // Un producto nuevo no tiene historial: siempre suma.
+            val lastPrice = existing?.let {
+                repository.getPriceHistoryForProductAtStore(it.id, storeId).first().firstOrNull()?.price
+            }
+            val needsPriceRecord = lastPrice == null ||
+                abs(lastPrice - price) > PRICE_EPSILON
+
+            // ── 5. Guardado ────────────────────────────────────────────────
+            val savedId = if (existing != null) {
+                repository.updateProduct(updated)
+                existing.id
             } else {
-                repository.updateProduct(product)
-                productId
+                repository.insertProduct(updated)
             }
 
-            repository.insertPriceRecord(RegistroPrecio(productId = finalProductId, storeId = storeId, price = price))
+            if (needsPriceRecord) {
+                repository.insertPriceRecord(
+                    RegistroPrecio(productId = savedId, storeId = storeId, price = price)
+                )
+            }
             onSuccess()
         }
     }

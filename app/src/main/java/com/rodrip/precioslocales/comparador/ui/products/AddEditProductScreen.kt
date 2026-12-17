@@ -36,6 +36,7 @@ import com.google.mlkit.vision.segmentation.subject.SubjectSegmentation
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions
 import com.rodrip.precioslocales.comparador.ui.components.BarcodeScannerView
 import com.rodrip.precioslocales.comparador.data.local.entity.displayImageUrl
+import kotlinx.coroutines.launch
 import java.io.File
 import java.util.*
 
@@ -48,14 +49,25 @@ fun AddEditProductScreen(
     onNavigateBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
 
     var name by rememberSaveable { mutableStateOf("") }
     var barcode by rememberSaveable { mutableStateOf("") }
     var weightQuantity by rememberSaveable { mutableStateOf("") }
     var price by rememberSaveable { mutableStateOf("") }
+    // Error visible en el campo de precio (no es un fallo silencioso).
+    var priceError by rememberSaveable { mutableStateOf<String?>(null) }
+    // El usuario editó el precio a mano: no se sobreescribe al cambiar de local.
+    var priceTouched by rememberSaveable { mutableStateOf(false) }
     
+    // photoUri guarda SOLO rutas locales de imagen: nunca una URL de la nube.
     var photoUri by rememberSaveable { mutableStateOf<String?>(null) }
     var tempPhotoUri by rememberSaveable { mutableStateOf<String?>(null) }
+    // Foto en la nube (Cloudinary): se usa solo si no hay foto local.
+    var remotePhotoUrl by rememberSaveable { mutableStateOf<String?>(null) }
+    // remoteId del producto en la nube: se preserva al guardar.
+    var remoteId by rememberSaveable { mutableStateOf<String?>(null) }
     
     var showPhotoOptions by rememberSaveable { mutableStateOf(false) }
     var isProcessingImage by rememberSaveable { mutableStateOf(false) }
@@ -67,13 +79,12 @@ fun AddEditProductScreen(
     var selectedStoreId by rememberSaveable { mutableStateOf(initialStoreId) }
     var expandedStoreMenu by rememberSaveable { mutableStateOf(false) }
 
-    // remoteId / remotePhotoUrl del producto seleccionado desde la nube (para preservarlo al guardar)
-    var suggestionRemoteId by rememberSaveable { mutableStateOf<String?>(null) }
-    var suggestionRemotePhotoUrl by rememberSaveable { mutableStateOf<String?>(null) }
-
     val scannedProductState by viewModel.scannedProductState.collectAsState()
     val nameSuggestions by viewModel.nameSuggestions.collectAsState()
     val selectedNameSuggestion by viewModel.selectedNameSuggestion.collectAsState()
+
+    // Misma prioridad que Producto.displayImageUrl: primero la foto local, si no la remota.
+    val displayPhoto: String? = photoUri ?: remotePhotoUrl
 
     // Estado del dropdown de autocompletado por nombre
     var showNameSuggestions by rememberSaveable { mutableStateOf(false) }
@@ -101,9 +112,25 @@ fun AddEditProductScreen(
                     name = product.name
                     barcode = product.barcode ?: ""
                     weightQuantity = product.weightQuantity
-                    photoUri = product.photoUri ?: product.remotePhotoUrl
+                    // Solo la ruta local va a photoUri; la URL de la nube va aparte.
+                    photoUri = product.photoUri
+                    remotePhotoUrl = product.remotePhotoUrl
+                    remoteId = product.remoteId
                 }
             }
+        }
+    }
+
+    // Precio actual del producto en el local seleccionado: prellena el campo y
+    // permite guardar sin sumar una fila repetida al historial.
+    LaunchedEffect(productId, selectedStoreId) {
+        if (!isEdit) return@LaunchedEffect
+        val pid = productId ?: return@LaunchedEffect
+        val sid = selectedStoreId ?: return@LaunchedEffect
+        val lastPrice = viewModel.getLastPriceAtStore(pid, sid)
+        if (!priceTouched) {
+            price = lastPrice?.let { formatPriceForInput(it) } ?: ""
+            priceError = null
         }
     }
 
@@ -111,7 +138,9 @@ fun AddEditProductScreen(
         scannedProductState.product?.let { product ->
             name = product.name
             weightQuantity = product.weightQuantity
-            photoUri = product.displayImageUrl
+            photoUri = product.photoUri
+            remotePhotoUrl = product.remotePhotoUrl
+            remoteId = product.remoteId
             viewModel.clearScannedProduct()
         }
     }
@@ -122,10 +151,10 @@ fun AddEditProductScreen(
             name = product.name
             barcode = product.barcode ?: barcode  // conserva barcode local si ya había uno
             weightQuantity = product.weightQuantity
-            photoUri = product.displayImageUrl
+            photoUri = product.photoUri
+            remotePhotoUrl = product.remotePhotoUrl
+            remoteId = product.remoteId
             suggestionLoadedFromRemote = product.remoteId != null
-            suggestionRemoteId = product.remoteId
-            suggestionRemotePhotoUrl = product.remotePhotoUrl
             showNameSuggestions = false
             viewModel.clearSelectedNameSuggestion()
         }
@@ -227,6 +256,7 @@ fun AddEditProductScreen(
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text(if (isEdit) "Editar Producto" else "Nuevo Producto") },
@@ -240,7 +270,19 @@ fun AddEditProductScreen(
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = {
-                    if (name.isBlank() || price.isBlank() || selectedStoreId == null || isProcessingImage) return@ExtendedFloatingActionButton
+                    if (isProcessingImage) return@ExtendedFloatingActionButton
+                    if (name.isBlank() || selectedStoreId == null) {
+                        scope.launch {
+                            snackbarHostState.showSnackbar("Completá el nombre y elegí el local comercial")
+                        }
+                        return@ExtendedFloatingActionButton
+                    }
+                    val parsedPrice = parsePriceInput(price)
+                    if (parsedPrice == null || parsedPrice <= 0.0) {
+                        // El error se ve en el campo de precio, no falla en silencio.
+                        priceError = validatePriceInput(price)
+                        return@ExtendedFloatingActionButton
+                    }
                     viewModel.saveProductWithPrice(
                         storeId = selectedStoreId!!,
                         productId = productId ?: 0L,
@@ -248,9 +290,12 @@ fun AddEditProductScreen(
                         name = name,
                         weightQuantity = weightQuantity,
                         photoUri = photoUri,
-                        price = price.toDoubleOrNull() ?: 0.0,
-                        remoteId = suggestionRemoteId,
-                        remotePhotoUrl = suggestionRemotePhotoUrl,
+                        price = parsedPrice,
+                        remoteId = remoteId,
+                        remotePhotoUrl = remotePhotoUrl,
+                        onError = { message ->
+                            scope.launch { snackbarHostState.showSnackbar(message) }
+                        },
                         onSuccess = onNavigateBack
                     )
                 },
@@ -308,10 +353,10 @@ fun AddEditProductScreen(
                 }
             ) {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                    if (photoUri != null) {
+                    if (displayPhoto != null) {
                         Box(contentAlignment = Alignment.Center) {
                             AsyncImage(
-                                model = photoUri,
+                                model = displayPhoto,
                                 contentDescription = null,
                                 modifier = Modifier.fillMaxSize().padding(8.dp),
                                 contentScale = ContentScale.Fit
@@ -502,8 +547,18 @@ fun AddEditProductScreen(
 
             OutlinedTextField(
                 value = price,
-                onValueChange = { price = it },
+                onValueChange = { value ->
+                    price = value
+                    priceTouched = true
+                    priceError = validatePriceInput(value)
+                },
                 label = { Text("Precio actual") },
+                isError = priceError != null,
+                supportingText = {
+                    if (priceError != null) {
+                        Text(priceError!!)
+                    }
+                },
                 modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
@@ -512,3 +567,69 @@ fun AddEditProductScreen(
         }
     }
 }
+
+// ── Normalización y validación del precio ─────────────────────────────────────
+
+/**
+ * Normaliza lo que escribe el usuario en el campo de precio.
+ * Acepta coma y punto como separador decimal y descarta los separadores de miles:
+ *
+ *   "1,50"     -> 1.5        "1.500,50" -> 1500.5
+ *   "1500.50"  -> 1500.5     "1.500"    -> 1500
+ *
+ * Convención: la coma es el separador decimal (es lo que pone el teclado en
+ * es-UY) y el punto es de miles, salvo que le sigan menos de 3 dígitos
+ * ("1500.50" -> 1500.5). Si aparecen los dos, el último es el decimal.
+ *
+ * Devuelve null si el texto no representa un número.
+ */
+internal fun parsePriceInput(raw: String): Double? {
+    val trimmed = raw.trim()
+    if (trimmed.startsWith("-")) return null
+
+    // Nos quedamos solo con dígitos y separadores: "$ 1.500,50" -> "1.500,50"
+    val cleaned = trimmed.filter { it.isDigit() || it == ',' || it == '.' }
+    if (cleaned.isEmpty()) return null
+
+    val lastComma = cleaned.lastIndexOf(',')
+    val lastDot = cleaned.lastIndexOf('.')
+
+    val normalized = when {
+        // Hay los dos separadores: el último que aparece es el decimal y
+        // el otro es el de miles, que se descarta.
+        lastComma >= 0 && lastDot >= 0 ->
+            if (lastComma > lastDot) cleaned.replace(".", "").replace(',', '.')
+            else cleaned.replace(",", "")
+
+        // Solo coma: el último es el decimal (teclado es-UY); si hay varias,
+        // las anteriores son de miles ("1,500,00" -> 1500).
+        lastComma >= 0 -> when {
+            cleaned.count { it == ',' } > 1 ->
+                cleaned.substring(0, lastComma).replace(",", "") +
+                    cleaned.substring(lastComma).replace(",", ".")
+            else -> cleaned.replace(",", ".")
+        }
+
+        // Solo punto: de miles si se repite o si le siguen 3 dígitos ("1.500" -> 1500).
+        lastDot >= 0 -> when {
+            cleaned.count { it == '.' } > 1 -> cleaned.replace(".", "")
+            cleaned.length - lastDot - 1 == 3 -> cleaned.replace(".", "")
+            else -> cleaned
+        }
+
+        else -> cleaned
+    }
+
+    return normalized.toDoubleOrNull()
+}
+
+/** Mensaje de error del campo de precio (null cuando el valor es válido). */
+internal fun validatePriceInput(raw: String): String? {
+    if (raw.isBlank()) return "Ingresá el precio"
+    val parsed = parsePriceInput(raw) ?: return "Precio inválido. Ej: 1.500,50"
+    return if (parsed <= 0.0) "El precio debe ser mayor a 0" else null
+}
+
+/** Muestra el precio con el formato local (1.500,50). */
+private fun formatPriceForInput(value: Double): String =
+    String.format(Locale("es", "UY"), "%.2f", value)
