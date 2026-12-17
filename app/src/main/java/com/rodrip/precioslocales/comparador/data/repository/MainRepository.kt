@@ -11,14 +11,21 @@ import com.rodrip.precioslocales.comparador.data.local.dao.RegistroPrecioDao
 import com.rodrip.precioslocales.comparador.data.local.entity.LocalComercial
 import com.rodrip.precioslocales.comparador.data.local.entity.Producto
 import com.rodrip.precioslocales.comparador.data.local.entity.RegistroPrecio
+import com.rodrip.precioslocales.comparador.data.local.model.CSV_EXPORT_HEADER
 import com.rodrip.precioslocales.comparador.data.local.model.ProductWithPrice
 import com.rodrip.precioslocales.comparador.data.local.model.StoreWithPrice
 import com.rodrip.precioslocales.comparador.data.remote.RemoteProductDataSource
 import com.rodrip.precioslocales.comparador.data.remote.RemoteUnavailableException
 import com.rodrip.precioslocales.comparador.data.util.ImageCompressor
+import com.rodrip.precioslocales.comparador.data.util.isAsciiOnly
+import com.rodrip.precioslocales.comparador.data.util.matchesQuery
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
@@ -29,7 +36,19 @@ sealed class ProductLookupResult {
     data class Local(val product: Producto) : ProductLookupResult()
     data class Remote(val product: Producto) : ProductLookupResult()
     object NotFound : ProductLookupResult()
+
+    /** No se pudo consultar la nube: no se sabe si el producto existe o no. */
+    object Offline : ProductLookupResult()
 }
+
+/**
+ * Resultado de la búsqueda por nombre. Con [offline] en true los productos
+ * son solo los locales: la nube no respondió por falta de conexión.
+ */
+data class ProductSearchResults(
+    val products: List<Producto>,
+    val offline: Boolean = false
+)
 
 class MainRepository(
     private val context: Context,
@@ -70,6 +89,11 @@ class MainRepository(
         cityGroupPreferences?.toggleDepartment(dept)
     }
 
+    /** Vuelve al filtro de zonas "todas": se muestran todos los departamentos. */
+    suspend fun showAllDepartments() {
+        cityGroupPreferences?.clearDepartments()
+    }
+
     // ── Product operations ────────────────────────────────────────────────────
 
     fun getAllProducts(): Flow<List<Producto>> = productDao.getAllProducts()
@@ -85,24 +109,25 @@ class MainRepository(
      * Se requieren mínimo 4 caracteres para consultar Firebase.
      * Emite primero los resultados locales (rápido) y luego el merge completo.
      */
-    fun searchProductsByName(query: String): Flow<List<Producto>> = flow {
+    fun searchProductsByName(query: String): Flow<ProductSearchResults> = flow {
         if (query.length < 4) {
-            emit(emptyList())
+            emit(ProductSearchResults(emptyList()))
             return@flow
         }
 
         // 1. Primero emite resultados locales de inmediato para baja latencia
-        val localResults = productDao.searchProductsOnce(query)
-        emit(localResults)
+        val localResults = searchLocalOnce(query, 8)
+        emit(ProductSearchResults(localResults))
 
         // 2. Consulta Firestore en paralelo
         val remoteResults = try {
             remoteDataSource?.fetchByName(query) ?: emptyList()
         } catch (e: RemoteUnavailableException) {
-            // Sin conexión: se muestran los resultados locales y listo. WS-5
-            // agrega el estado de "sin red" en la UI.
+            // Sin conexión: se siguen mostrando los resultados locales, pero
+            // avisando que la nube no respondió (no es que no haya productos).
             Log.w(TAG, "Sin conexión al buscar por nombre: ${e.message}")
-            emptyList()
+            emit(ProductSearchResults(localResults, offline = true))
+            return@flow
         }
         if (remoteResults.isEmpty()) return@flow
 
@@ -154,7 +179,7 @@ class MainRepository(
             }
         }
 
-        emit(merged.sortedBy { it.name })
+        emit(ProductSearchResults(merged.sortedBy { it.name }))
     }
 
     /**
@@ -169,11 +194,10 @@ class MainRepository(
         val remote = try {
             remoteDataSource?.fetchByBarcode(barcode) ?: return ProductLookupResult.NotFound
         } catch (e: RemoteUnavailableException) {
-            // Sin conexión no se puede saber si el producto existe: se trata
-            // como "no encontrado" hasta que WS-5 agregue
-            // ProductLookupResult.Offline.
+            // Sin conexión no se puede saber si el producto existe: se informa
+            // el error de red, no un falso "no encontrado".
             Log.w(TAG, "Sin conexión al buscar el producto $barcode: ${e.message}")
-            return ProductLookupResult.NotFound
+            return ProductLookupResult.Offline
         }
 
         val localPhotoUri = remote.photoUrl?.let { url ->
@@ -201,7 +225,42 @@ class MainRepository(
      */
     suspend fun getProductByBarcodeExcluding(barcode: String, excludeId: Long) =
         productDao.getProductByBarcodeExcluding(barcode, excludeId)
-    fun searchProducts(query: String) = productDao.searchProducts(query)
+    /**
+     * Busqueda de productos por nombre o codigo de barras (#12).
+     *
+     * Son dos caminos que se fusionan:
+     *  - SQL: `LIKE` por nombre y coincidencia exacta por barcode. La parte del
+     *    barcode lleva `barcode != ''` para que use el indice parcial de WS-4
+     *    (`index_products_barcode`). El `LIKE` de SQLite ya ignora mayusculas
+     *    para ASCII.
+     *  - Memoria: los productos cuyo nombre tiene acentos, filtrados con la
+     *    normalizacion compartida. Es lo unico que ignora acentos: SQLite no
+     *    los compara, asi que sin esta pasada buscar "limon" no encontraria
+     *    "Limon".
+     *
+     * El catalogo local es chico, asi que la pasada en memoria es barata.
+     */
+    fun searchProducts(query: String): Flow<List<Producto>> {
+        val q = query.trim()
+        return combine(
+            productDao.searchProducts(q),
+            productDao.getAllProducts()
+        ) { porSql, catalogo ->
+            val conAcentos = catalogo
+                .filter { !isAsciiOnly(it.name) && matchesQuery(it.name, it.barcode, q) }
+            (porSql + conAcentos).distinctBy { it.id }.sortedBy { it.name }
+        }
+    }
+
+    /** Parte local de la busqueda por nombre: una sola emision, con tope. */
+    private suspend fun searchLocalOnce(query: String, limit: Int): List<Producto> {
+        val q = query.trim()
+        val porSql = productDao.searchProductsOnce(q)
+        val conAcentos = productDao.getAllProducts().first()
+            .filter { !isAsciiOnly(it.name) && matchesQuery(it.name, it.barcode, q) }
+        return (porSql + conAcentos).distinctBy { it.id }.sortedBy { it.name }.take(limit)
+    }
+
     fun getProductsWithPricesByStore(storeId: Long): Flow<List<ProductWithPrice>> =
         productDao.getProductsWithPricesByStore(storeId)
     suspend fun insertProduct(product: Producto) = productDao.insertProduct(prepareForSave(product))
@@ -255,17 +314,23 @@ class MainRepository(
     suspend fun insertPriceRecord(record: RegistroPrecio) = priceDao.insertPriceRecord(record)
     suspend fun deletePriceRecord(record: RegistroPrecio) = priceDao.deletePriceRecord(record)
 
-    suspend fun exportDataToCsv(context: Context): Uri? {
+    /**
+     * Exporta los precios a un CSV y devuelve la Uri para compartirlo.
+     *
+     * La escritura del archivo va en Dispatchers.IO (es I/O de disco) y cada
+     * campo de texto va escapado: un nombre de producto con coma o comillas
+     * partía el archivo en columnas de más.
+     */
+    suspend fun exportDataToCsv(context: Context): Uri? = withContext(Dispatchers.IO) {
         val records = priceDao.getAllRecordsForExport()
-        if (records.isEmpty()) return null
-        val csvHeader = "Producto,CódigoBarras,PesoCantidad,Local,Direccion,Precio,FechaRegistro\n"
+        if (records.isEmpty()) return@withContext null
         val dateFormat = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
         val sb = StringBuilder()
-        sb.append(csvHeader)
+        sb.append(CSV_EXPORT_HEADER).append('\n')
         for (record in records) {
-            sb.append("${record.productName},${record.barcode ?: ""},${record.weightQuantity},${record.storeName},\"${record.storeAddress}\",${record.price},${dateFormat.format(Date(record.timestamp))}\n")
+            sb.append(record.toCsvLine(dateFormat)).append('\n')
         }
-        return try {
+        try {
             val file = File(context.cacheDir, "precios_locales_${System.currentTimeMillis()}.csv")
             FileOutputStream(file).use { it.write(sb.toString().toByteArray()) }
             FileProvider.getUriForFile(context, "com.rodrip.precioslocales.comparador.fileprovider", file)

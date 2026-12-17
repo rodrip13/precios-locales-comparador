@@ -25,7 +25,11 @@ import com.rodrip.precioslocales.comparador.data.local.entity.Producto
 import com.rodrip.precioslocales.comparador.data.local.entity.displayImageUrl
 import com.rodrip.precioslocales.comparador.ui.products.ProductViewModel
 import com.rodrip.precioslocales.comparador.ui.stores.StoreViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+
+/** Espera antes de disparar la consulta: evita una busqueda por cada tecla. */
+private const val SEARCH_DEBOUNCE_MS = 300L
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -38,20 +42,38 @@ fun SearchScreen(
     var query by remember { mutableStateOf("") }
     var products by remember { mutableStateOf<List<Producto>>(emptyList()) }
     var stores by remember { mutableStateOf<List<LocalComercial>>(emptyList()) }
+    var isSearchingProducts by remember { mutableStateOf(false) }
+    var isSearchingStores by remember { mutableStateOf(false) }
+    val isSearching = isSearchingProducts || isSearchingStores
 
     LaunchedEffect(query) {
-        if (query.isNotBlank()) {
-            productViewModel.searchProducts(query).collectLatest { products = it }
-        } else {
+        if (query.isBlank()) {
             products = emptyList()
+            isSearchingProducts = false
+            return@LaunchedEffect
+        }
+        // El estado de carga se activa antes del debounce: mientras hay una
+        // consulta en vuelo (o esperando el debounce) no se muestra el mensaje
+        // de "sin resultados".
+        isSearchingProducts = true
+        delay(SEARCH_DEBOUNCE_MS)
+        productViewModel.searchProducts(query).collectLatest {
+            products = it
+            isSearchingProducts = false
         }
     }
 
     LaunchedEffect(query) {
-        if (query.isNotBlank()) {
-            storeViewModel.searchStores(query).collectLatest { stores = it }
-        } else {
+        if (query.isBlank()) {
             stores = emptyList()
+            isSearchingStores = false
+            return@LaunchedEffect
+        }
+        isSearchingStores = true
+        delay(SEARCH_DEBOUNCE_MS)
+        storeViewModel.searchStores(query).collectLatest {
+            stores = it
+            isSearchingStores = false
         }
     }
 
@@ -83,43 +105,59 @@ fun SearchScreen(
                     Text("Ingresa un nombre o código de barras", style = MaterialTheme.typography.bodyLarge)
                 }
             }
+        } else if (isSearching && products.isEmpty() && stores.isEmpty()) {
+            // Consulta en vuelo: todavia no se puede decir que no hay resultados.
+            Box(modifier = Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
         } else if (products.isEmpty() && stores.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                 Text("No se encontraron resultados para \"$query\"")
             }
         } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(padding),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
             ) {
-                if (products.isNotEmpty()) {
-                    item {
-                        Text("Productos", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    }
-                    items(products) { product ->
-                        SearchItem(
-                            title = product.name,
-                            subtitle = product.barcode ?: product.weightQuantity,
-                            icon = Icons.Rounded.Inventory2,
-                            imageUrl = product.displayImageUrl,
-                            onClick = { onProductClick(product.id) }
-                        )
-                    }
+                if (isSearching) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
-
-                if (stores.isNotEmpty()) {
-                    item {
-                        Spacer(Modifier.height(8.dp))
-                        Text("Locales", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    if (products.isNotEmpty()) {
+                        item {
+                            Text("Productos", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        }
+                        items(products) { product ->
+                            SearchItem(
+                                title = product.name,
+                                subtitle = product.barcode ?: product.weightQuantity,
+                                icon = Icons.Rounded.Inventory2,
+                                imageUrl = product.displayImageUrl,
+                                onClick = { onProductClick(product.id) }
+                            )
+                        }
                     }
-                    items(stores) { store ->
-                        SearchItem(
-                            title = store.name,
-                            subtitle = store.address,
-                            icon = Icons.Rounded.Storefront,
-                            onClick = { onStoreClick(store.id) }
-                        )
+
+                    if (stores.isNotEmpty()) {
+                        item {
+                            Spacer(Modifier.height(8.dp))
+                            Text("Locales", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        }
+                        items(stores) { store ->
+                            SearchItem(
+                                title = store.name,
+                                subtitle = store.address,
+                                icon = Icons.Rounded.Storefront,
+                                onClick = { onStoreClick(store.id) }
+                            )
+                        }
                     }
                 }
             }

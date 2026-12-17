@@ -17,6 +17,8 @@ import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -89,6 +91,7 @@ fun AddEditProductScreen(
 
     val scannedProductState by viewModel.scannedProductState.collectAsStateWithLifecycle()
     val nameSuggestions by viewModel.nameSuggestions.collectAsStateWithLifecycle()
+    val nameSuggestionsOffline by viewModel.nameSuggestionsOffline.collectAsStateWithLifecycle()
     val selectedNameSuggestion by viewModel.selectedNameSuggestion.collectAsStateWithLifecycle()
 
     // Misma prioridad que Producto.displayImageUrl: primero la foto local, si no la remota.
@@ -380,6 +383,58 @@ fun AddEditProductScreen(
                 }
             }
 
+            // Sin conexión no se puede saber si el producto existe: se avisa del
+            // error de red en vez de decir que el producto no está (WS-5, #12).
+            if (scannedProductState.source == ProductSource.OFFLINE) {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.CloudOff,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            "Sin conexión: no se pudo verificar el producto en la nube",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                    }
+                }
+            } else if (scannedProductState.source == ProductSource.NOT_FOUND) {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            Icons.Rounded.SearchOff,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            "Ese producto no está en el catálogo de la nube",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -452,6 +507,13 @@ fun AddEditProductScreen(
             }
 
             // ── Autocompletado de nombre ──────────────────────────────────────
+            if (nameSuggestionsOffline) {
+                Text(
+                    "Sin conexión: se muestran solo los productos guardados en el teléfono",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             ExposedDropdownMenuBox(
                 expanded = showNameSuggestions && nameSuggestions.isNotEmpty(),
                 onExpandedChange = { /* controlado por la query */ }
