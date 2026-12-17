@@ -40,6 +40,10 @@ fun ProductComparisonScreen(
     val storesWithPrices by viewModel.getStoresWithPricesForProduct(productId).collectAsState()
     val product by viewModel.getProductByIdFlow(productId).collectAsState()
 
+    // El badge va al precio VIGENTE más barato (#15): un precio desactualizado no puede
+    // ganar el "¡MEJOR PRECIO!", aunque sea el más bajo de la lista.
+    val cheapestFreshIndex = storesWithPrices.indexOfFirst { !it.isStale }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -86,7 +90,7 @@ fun ProductComparisonScreen(
                     itemsIndexed(storesWithPrices) { index, item ->
                         StoreComparisonItem(
                             item = item,
-                            isCheapest = index == 0,
+                            isCheapest = index == cheapestFreshIndex,
                             onClick = { onHistoryClick(productId, item.store.id) }
                         )
                     }
@@ -208,6 +212,15 @@ fun StoreComparisonItem(
                         style = MaterialTheme.typography.labelSmall,
                         color = if (isCheapest) Color(0xFF2E7D32) else MaterialTheme.colorScheme.outline
                     )
+                    if (item.isStale) {
+                        // El precio sigue en pantalla, pero avisado: no es el "mejor precio"
+                        // vigente y la comparación no es de fiar.
+                        Text(
+                            text = "Precio desactualizado (${item.ageLabel})",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
                 }
                 
                 Column(horizontalAlignment = Alignment.End) {

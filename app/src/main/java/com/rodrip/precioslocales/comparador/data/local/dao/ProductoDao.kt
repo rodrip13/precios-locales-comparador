@@ -61,6 +61,14 @@ interface ProductoDao {
     @Query("SELECT * FROM products WHERE name LIKE '%' || :query || '%' ORDER BY name ASC LIMIT 8")
     suspend fun searchProductsOnce(query: String): List<Producto>
 
+    /**
+     * Último precio por producto en un local, determinista (#15).
+     *
+     * Con `timestamp = (SELECT MAX(timestamp) ...)` dos registros del mismo producto en el
+     * mismo milisegundo devolvían el producto duplicado en la lista. Ahora se busca el
+     * registro concreto (`ORDER BY timestamp DESC, id DESC LIMIT 1`): uno por producto y
+     * siempre el mismo.
+     */
     @Query("""
         SELECT p.*, pr.price as price, pr.timestamp as lastUpdate
         FROM products p
@@ -68,7 +76,12 @@ interface ProductoDao {
             SELECT pr1.productId, pr1.price, pr1.timestamp
             FROM price_records pr1
             WHERE pr1.storeId = :storeId
-            AND pr1.timestamp = (SELECT MAX(timestamp) FROM price_records pr2 WHERE pr2.productId = pr1.productId AND pr2.storeId = :storeId)
+              AND pr1.id = (
+                  SELECT pr2.id FROM price_records pr2
+                  WHERE pr2.storeId = pr1.storeId AND pr2.productId = pr1.productId
+                  ORDER BY pr2.timestamp DESC, pr2.id DESC
+                  LIMIT 1
+              )
         ) pr ON p.id = pr.productId
         ORDER BY p.name ASC
     """)
