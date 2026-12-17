@@ -193,6 +193,14 @@ class MainRepository(
     }
 
     suspend fun getProductByBarcode(barcode: String) = productDao.getProductByBarcode(barcode)
+
+    /**
+     * Producto con ese barcode que no sea el indicado (#8): sirve para avisar que el
+     * código ya pertenece a otra ficha antes de guardar, en vez de que reviente el
+     * índice único.
+     */
+    suspend fun getProductByBarcodeExcluding(barcode: String, excludeId: Long) =
+        productDao.getProductByBarcodeExcluding(barcode, excludeId)
     fun searchProducts(query: String) = productDao.searchProducts(query)
     fun getProductsWithPricesByStore(storeId: Long): Flow<List<ProductWithPrice>> =
         productDao.getProductsWithPricesByStore(storeId)

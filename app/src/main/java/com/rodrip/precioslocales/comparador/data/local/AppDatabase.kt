@@ -25,6 +25,13 @@ abstract class AppDatabase : RoomDatabase() {
     companion object {
         const val DATABASE_NAME = "compara_precios_db"
 
+        /**
+         * Caracteres que `String.trim()` de Kotlin considera whitespace: espacio, tab,
+         * salto de línea, vertical tab, form feed y retorno de carro. Se usan en
+         * `TRIM(barcode, ...)` para normalizar igual que lo hace la app al guardar.
+         */
+        private const val WHITESPACE_CHARS = "' ' || char(9) || char(10) || char(11) || char(12) || char(13)"
+
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE products ADD COLUMN remoteId TEXT")
@@ -120,20 +127,52 @@ abstract class AppDatabase : RoomDatabase() {
         /**
          * 4 → 5 (#8): un barcode identifica un producto y solo uno.
          *
-         * 1. Deduplica `products` por barcode. El superviviente es el de **menor id**
+         * 1. **Normaliza** el barcode: los productos guardados antes del fix de WS-1 pueden
+         *    tenerlo con espacios (" 12345 ") y el pull lo busca por el valor canónico: sin
+         *    normalizar, el sync no los encuentra e inserta un duplicado. Va ANTES de la
+         *    deduplicación para que " 12345 " y "12345" cuenten como el mismo producto.
+         * 2. Deduplica `products` por barcode. El superviviente es el de **menor id**
          *    (consistente con el `ORDER BY id LIMIT 1` de `getProductByBarcode`): conserva su
          *    nombre y su foto, y los precios de los duplicados pasan a ser historial suyo.
          *    Primero se reasignan los `price_records` y DESPUÉS se borran los duplicados: si se
          *    borrara antes, el `ON DELETE CASCADE` de `price_records.productId` se llevaría el
          *    historial. Los productos sin código (NULL o '') NO se deduplican ni se fusionan.
-         * 2. Índice único **parcial** sobre barcode: con duplicados presentes el
+         * 3. Índice único **parcial** sobre barcode: con duplicados presentes el
          *    `CREATE UNIQUE INDEX` falla, así que va después de la deduplicación. Es parcial
          *    para que los productos sin barcode puedan repetirse.
-         * 3. Índice `(productId, storeId, timestamp DESC)` que necesita #15.
+         * 4. Índice `(productId, storeId, timestamp DESC)` que necesita #15.
+         *
+         * La migración no puede fallar: el índice único se crea al final, cuando ya no hay
+         * dos productos con el mismo barcode, y los productos sin código quedan fuera del
+         * índice (es parcial).
          */
         val MIGRATION_4_5 = object : Migration(4, 5) {
             override fun migrate(db: SupportSQLiteDatabase) {
-                // 1a) Reasignar los precios al producto superviviente (menor id por barcode).
+                // 1a) Barcode con espacios → canónico (sin espacios).
+                //     TRIM(X, Y) quita los caracteres de Y de los dos extremos; el set
+                //     incluye los whitespace que `String.trim()` de Kotlin considera tales.
+                db.execSQL(
+                    """
+                    UPDATE products SET barcode = TRIM(barcode, $WHITESPACE_CHARS)
+                    WHERE barcode IS NOT NULL
+                      AND TRIM(barcode, $WHITESPACE_CHARS) != ''
+                      AND barcode != TRIM(barcode, $WHITESPACE_CHARS)
+                    """.trimIndent()
+                )
+
+                // 1b) Un barcode de solo espacios no es un código: queda vacío, así no entra
+                //     al índice único (que ignora los vacíos) y no puede hacer fallar la
+                //     creación del índice.
+                db.execSQL(
+                    """
+                    UPDATE products SET barcode = ''
+                    WHERE barcode IS NOT NULL
+                      AND barcode != ''
+                      AND TRIM(barcode, $WHITESPACE_CHARS) = ''
+                    """.trimIndent()
+                )
+
+                // 2a) Reasignar los precios al producto superviviente (menor id por barcode).
                 //     Solo entra lo que tiene barcode con valor: si el producto no tiene
                 //     código, su historial queda intacto y no se fusiona con otro producto.
                 db.execSQL(
@@ -154,7 +193,7 @@ abstract class AppDatabase : RoomDatabase() {
                     """.trimIndent()
                 )
 
-                // 1b) Borrar los duplicados. A esta altura ningún price_record apunta a ellos,
+                // 2b) Borrar los duplicados. A esta altura ningún price_record apunta a ellos,
                 //     así que el CASCADE no borra historial.
                 db.execSQL(
                     """
@@ -167,7 +206,7 @@ abstract class AppDatabase : RoomDatabase() {
                     """.trimIndent()
                 )
 
-                // 2) Índice único parcial sobre barcode.
+                // 3) Índice único parcial sobre barcode.
                 db.execSQL(
                     """
                     CREATE UNIQUE INDEX IF NOT EXISTS index_products_barcode
@@ -176,7 +215,7 @@ abstract class AppDatabase : RoomDatabase() {
                     """.trimIndent()
                 )
 
-                // 3) Índice del "último precio por local" que usa #15.
+                // 4) Índice del "último precio por local" que usa #15.
                 db.execSQL(
                     """
                     CREATE INDEX IF NOT EXISTS index_price_records_product_store_timestamp

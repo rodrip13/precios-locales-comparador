@@ -30,6 +30,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmentation
@@ -81,13 +82,13 @@ fun AddEditProductScreen(
     var showScanner by rememberSaveable { mutableStateOf(false) }
     val isEdit = productId != null
 
-    val stores by viewModel.stores.collectAsState()
+    val stores by viewModel.stores.collectAsStateWithLifecycle()
     var selectedStoreId by rememberSaveable { mutableStateOf(initialStoreId) }
     var expandedStoreMenu by rememberSaveable { mutableStateOf(false) }
 
-    val scannedProductState by viewModel.scannedProductState.collectAsState()
-    val nameSuggestions by viewModel.nameSuggestions.collectAsState()
-    val selectedNameSuggestion by viewModel.selectedNameSuggestion.collectAsState()
+    val scannedProductState by viewModel.scannedProductState.collectAsStateWithLifecycle()
+    val nameSuggestions by viewModel.nameSuggestions.collectAsStateWithLifecycle()
+    val selectedNameSuggestion by viewModel.selectedNameSuggestion.collectAsStateWithLifecycle()
 
     // Misma prioridad que Producto.displayImageUrl: primero la foto local, si no la remota.
     val displayPhoto: String? = photoUri ?: remotePhotoUrl

@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.rodrip.precioslocales.comparador.data.local.entity.Producto
 import com.rodrip.precioslocales.comparador.data.local.entity.displayImageUrl
@@ -37,8 +38,14 @@ fun ProductComparisonScreen(
     onHistoryClick: (Long, Long) -> Unit,
     onEditProduct: (Long) -> Unit
 ) {
-    val storesWithPrices by viewModel.getStoresWithPricesForProduct(productId).collectAsState()
-    val product by viewModel.getProductByIdFlow(productId).collectAsState()
+    // remember: sin esto, cada recomposición crea un StateFlow nuevo (stateIn dentro del
+    // composable), que reinicia la suscripción a Room y hace parpadear la lista vacía.
+    val storesWithPrices by remember(productId) {
+        viewModel.getStoresWithPricesForProduct(productId)
+    }.collectAsStateWithLifecycle()
+    val product by remember(productId) {
+        viewModel.getProductByIdFlow(productId)
+    }.collectAsStateWithLifecycle()
 
     // El badge va al precio VIGENTE más barato (#15): un precio desactualizado no puede
     // ganar el "¡MEJOR PRECIO!", aunque sea el más bajo de la lista.
