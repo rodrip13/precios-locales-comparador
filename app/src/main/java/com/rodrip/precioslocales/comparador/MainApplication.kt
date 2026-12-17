@@ -9,7 +9,6 @@ import com.rodrip.precioslocales.comparador.data.local.SyncPreferences
 import com.rodrip.precioslocales.comparador.data.local.ThemePreferences
 import com.rodrip.precioslocales.comparador.data.remote.AnonymousAuthManager
 import com.rodrip.precioslocales.comparador.data.remote.RemoteProductDataSource
-import com.rodrip.precioslocales.comparador.data.remote.RemoteStoreDataSource
 import com.rodrip.precioslocales.comparador.data.repository.MainRepository
 import com.rodrip.precioslocales.comparador.data.sync.SyncManager
 import kotlinx.coroutines.CoroutineScope
@@ -22,12 +21,15 @@ class MainApplication : Application() {
 
     private val database by lazy {
         Room.databaseBuilder(this, AppDatabase::class.java, AppDatabase.DATABASE_NAME)
-            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3)
+            .addMigrations(
+                AppDatabase.MIGRATION_1_2,
+                AppDatabase.MIGRATION_2_3,
+                AppDatabase.MIGRATION_3_4
+            )
             .build()
     }
 
     val remoteDataSource by lazy { RemoteProductDataSource(this) }
-    val remoteStoreDataSource by lazy { RemoteStoreDataSource() }
 
     val cityGroupPreferences by lazy { CityGroupPreferences(this) }
 
@@ -38,7 +40,6 @@ class MainApplication : Application() {
             productDao = database.productoDao(),
             priceDao = database.registroPrecioDao(),
             remoteDataSource = remoteDataSource,
-            remoteStoreDataSource = remoteStoreDataSource,
             cityGroupPreferences = cityGroupPreferences
         )
     }
@@ -52,10 +53,7 @@ class MainApplication : Application() {
             context = this,
             productoDao = database.productoDao(),
             remoteDataSource = remoteDataSource,
-            syncPreferences = syncPreferences,
-            storeDao = database.localComercialDao(),
-            remoteStoreDataSource = remoteStoreDataSource,
-            cityGroupPreferences = cityGroupPreferences
+            syncPreferences = syncPreferences
         )
     }
 

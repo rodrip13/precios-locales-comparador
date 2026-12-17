@@ -42,18 +42,6 @@ interface LocalComercialDao {
         excludeId: Long = 0L
     ): List<LocalComercial>
 
-    /** Locales que aún no han sido subidos a Firestore. */
-    @Query("SELECT * FROM stores WHERE remoteId IS NULL")
-    suspend fun getUnsynced(): List<LocalComercial>
-
-    /** Vincula un local con su documento Firestore después de un push exitoso. */
-    @Query("UPDATE stores SET remoteId = :remoteId, updatedAt = :updatedAt WHERE id = :localId")
-    suspend fun updateSyncInfo(
-        localId: Long,
-        remoteId: String,
-        updatedAt: Long = System.currentTimeMillis()
-    )
-
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertStore(store: LocalComercial): Long
 

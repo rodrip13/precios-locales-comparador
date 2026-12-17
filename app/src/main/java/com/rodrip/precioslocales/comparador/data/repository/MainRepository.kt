@@ -14,8 +14,6 @@ import com.rodrip.precioslocales.comparador.data.local.entity.RegistroPrecio
 import com.rodrip.precioslocales.comparador.data.local.model.ProductWithPrice
 import com.rodrip.precioslocales.comparador.data.local.model.StoreWithPrice
 import com.rodrip.precioslocales.comparador.data.remote.RemoteProductDataSource
-import com.rodrip.precioslocales.comparador.data.remote.RemoteStoreDataSource
-import com.rodrip.precioslocales.comparador.data.remote.RemoteStoreDto
 import com.rodrip.precioslocales.comparador.data.util.ImageCompressor
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -38,7 +36,6 @@ class MainRepository(
     private val productDao: ProductoDao,
     private val priceDao: RegistroPrecioDao,
     private val remoteDataSource: RemoteProductDataSource? = null,
-    private val remoteStoreDataSource: RemoteStoreDataSource? = null,
     val cityGroupPreferences: CityGroupPreferences? = null
 ) {
     private val TAG = "MainRepository"
@@ -62,13 +59,6 @@ class MainRepository(
         excludeId: Long = 0L
     ): List<LocalComercial> =
         storeDao.findNearbyByName(name, minLat, maxLat, minLon, maxLon, excludeId)
-
-    /**
-     * Consulta Firestore para ver si ya existe un local con el mismo nombre
-     * en un radio de ~100 m. Devuelve null si no hay conexión o no hay duplicado.
-     */
-    suspend fun checkRemoteStoreDuplicate(name: String, lat: Double, lon: Double): RemoteStoreDto? =
-        remoteStoreDataSource?.checkAndFetchDuplicate(name, lat, lon)
 
     /** Flow de departamentos activos del usuario (vacío = todos). */
     fun getActiveDepartmentsFlow(): Flow<Set<String>> =

@@ -111,33 +111,6 @@ fun AddEditStoreScreen(
                 onDismiss = { viewModel.resetCheckState() }
             )
         }
-        is StoreCheckState.RemoteDuplicate -> {
-            DuplicateAlertDialog(
-                title = "Local encontrado en la nube",
-                storeName = state.dto.name,
-                storeAddress = state.dto.address,
-                distanceMeters = state.distanceMeters,
-                onUseExisting = {
-                    // Descargar el local de Firestore y vincularlo
-                    viewModel.confirmSave(
-                        state.pendingStore.copy(
-                            name = state.dto.name,
-                            address = state.dto.address,
-                            hours = state.dto.hours,
-                            department = state.dto.department,
-                            localidad = state.dto.localidad,
-                            latitude = state.dto.latitude,
-                            longitude = state.dto.longitude
-                        ),
-                        linkedRemoteId = state.dto.remoteId
-                    ) { onNavigateBack() }
-                },
-                onCreateAnyway = {
-                    viewModel.confirmSave(state.pendingStore) { onNavigateBack() }
-                },
-                onDismiss = { viewModel.resetCheckState() }
-            )
-        }
         else -> { /* Idle, Checking, Saved — sin diálogo */ }
     }
 

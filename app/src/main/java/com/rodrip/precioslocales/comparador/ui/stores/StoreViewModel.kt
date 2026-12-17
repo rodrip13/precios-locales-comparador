@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rodrip.precioslocales.comparador.data.local.entity.LocalComercial
 import com.rodrip.precioslocales.comparador.data.model.UruguayGeo
-import com.rodrip.precioslocales.comparador.data.remote.RemoteStoreDto
 import com.rodrip.precioslocales.comparador.data.repository.MainRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,11 +22,6 @@ sealed class StoreCheckState {
     data class Clear(val pendingStore: LocalComercial) : StoreCheckState()
     data class LocalDuplicate(
         val existing: LocalComercial,
-        val pendingStore: LocalComercial,
-        val distanceMeters: Double
-    ) : StoreCheckState()
-    data class RemoteDuplicate(
-        val dto: RemoteStoreDto,
         val pendingStore: LocalComercial,
         val distanceMeters: Double
     ) : StoreCheckState()
@@ -72,13 +66,14 @@ class StoreViewModel(private val repository: MainRepository) : ViewModel() {
             val pendingStore = LocalComercial(
                 id = id, name = name.trim(), address = address.trim(),
                 hours = hours.trim(), department = department, localidad = localidad.trim(),
-                latitude = latitude, longitude = longitude,
-                updatedAt = System.currentTimeMillis()
+                latitude = latitude, longitude = longitude
             )
             // Al editar, omitir la validación duplicados
             if (id != 0L) {
                 _checkState.value = StoreCheckState.Clear(pendingStore); return@launch
             }
+            // El chequeo de duplicados es SOLO local: los locales no se buscan en
+            // la nube (issue #1).
             val delta = 0.001
             if (latitude != 0.0 || longitude != 0.0) {
                 val locals = repository.findNearbyStoresByName(
@@ -91,24 +86,14 @@ class StoreViewModel(private val repository: MainRepository) : ViewModel() {
                         UruguayGeo.haversineMeters(latitude, longitude, dup.latitude, dup.longitude)
                     ); return@launch
                 }
-                try {
-                    val remoteDto = repository.checkRemoteStoreDuplicate(name, latitude, longitude)
-                    if (remoteDto != null) {
-                        _checkState.value = StoreCheckState.RemoteDuplicate(
-                            remoteDto, pendingStore,
-                            UruguayGeo.haversineMeters(latitude, longitude, remoteDto.latitude, remoteDto.longitude)
-                        ); return@launch
-                    }
-                } catch (_: Exception) { /* sin internet → continuar */ }
             }
             _checkState.value = StoreCheckState.Clear(pendingStore)
         }
     }
 
-    fun confirmSave(store: LocalComercial, linkedRemoteId: String? = null, onSuccess: () -> Unit) {
+    fun confirmSave(store: LocalComercial, onSuccess: () -> Unit) {
         viewModelScope.launch {
-            val toSave = store.copy(remoteId = linkedRemoteId ?: store.remoteId, updatedAt = System.currentTimeMillis())
-            if (toSave.id == 0L) repository.insertStore(toSave) else repository.updateStore(toSave)
+            if (store.id == 0L) repository.insertStore(store) else repository.updateStore(store)
             _checkState.value = StoreCheckState.Saved
             onSuccess()
         }

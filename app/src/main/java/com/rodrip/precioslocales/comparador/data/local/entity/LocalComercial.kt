@@ -13,9 +13,6 @@ data class LocalComercial(
     val longitude: Double,
     // Zona geográfica
     val department: String = "",
-    val localidad: String = "",
-    // Sync con Firestore
-    val remoteId: String? = null,
-    val uploadedBy: String = "",
-    val updatedAt: Long = 0L
+    val localidad: String = ""
+    // Sin campos de sync: los locales NUNCA salen del teléfono (issue #1).
 )
