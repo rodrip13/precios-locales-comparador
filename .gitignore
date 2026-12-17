@@ -28,6 +28,9 @@ gradle/gradle-daemon-jvm.properties
 app/build
 build
 
+# Sesiones y errores del compilador de Kotlin: basura de build, nunca al repo
+.kotlin/
+
 # Archivos del sistema
 .DS_Store
 *.DS_Store
