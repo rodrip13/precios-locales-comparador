@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - "**"
+  pull_request:
+    branches:
+      - main
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Test, lint y ensamblado
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      # El google-services.json real está en .gitignore (no puede ir al repo).
+      # Para compilar y testear alcanza con un archivo dummy: sin credenciales
+      # reales y con el mismo applicationId que el de defaultConfig.
+      - name: Crear google-services.json dummy
+        run: |
+          mkdir -p app
+          cat > app/google-services.json <<'JSON'
+          {
+            "project_info": {
+              "project_number": "000000000000",
+              "project_id": "precios-locales-ci",
+              "storage_bucket": "precios-locales-ci.appspot.com"
+            },
+            "client": [
+              {
+                "client_info": {
+                  "mobilesdk_app_id": "1:000000000000:android:0000000000000000",
+                  "android_client_info": {
+                    "package_name": "com.rodrip.precioslocales.comparador"
+                  }
+                },
+                "oauth_client": [],
+                "api_key": [
+                  {
+                    "current_key": "AIzaSyCI_PLACEHOLDER_KEY_NOT_A_REAL_CREDENTIAL"
+                  }
+                ],
+                "services": {
+                  "appinvite_service": {
+                    "other_platform_oauth_client": []
+                  }
+                }
+              }
+            ],
+            "configuration_version": "1"
+          }
+          JSON
+
+      - name: Test unitarios, lint y ensamblado
+        run: ./gradlew testDebugUnitTest lintDebug assembleDebug
+
+      - name: Subir reportes de lint y tests
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports
+          path: |
+            app/build/reports/lint-results-*.html
+            app/build/reports/tests/
+          if-no-files-found: ignore
+          retention-days: 7

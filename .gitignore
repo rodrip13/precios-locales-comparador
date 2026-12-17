@@ -15,8 +15,9 @@
 /.idea/dictionaries
 /.idea/shelf
 
-# Archivos de Gradle Wrapper (¡IMPORTANTE!)
-gradle/wrapper/gradle-wrapper.jar
+# Archivos de Gradle Wrapper
+# gradle/wrapper/gradle-wrapper.jar SÍ se versiona: sin él un clon limpio
+# no puede compilar (ver issue #13).
 gradle/gradle-daemon-jvm.properties
 
 # Build outputs
