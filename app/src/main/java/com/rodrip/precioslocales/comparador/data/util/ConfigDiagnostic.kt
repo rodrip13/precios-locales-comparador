@@ -28,6 +28,10 @@ object ConfigDiagnostic {
         val results = mutableListOf<CheckResult>()
 
         // ── 1. Cloudinary credentials ─────────────────────────────────────────
+        // El cloud name y el nombre del preset no se muestran: esta pantalla
+        // es accesible desde Ajustes y no hay motivo para ponerlos a la vista.
+        // Con la subida unsigned el nombre del preset igual viaja en el APK,
+        // pero mostrarlo en pantalla solo ayuda a quien quiera usarlo.
         val cloudName = BuildConfig.CLOUDINARY_CLOUD_NAME
         val preset = BuildConfig.CLOUDINARY_UPLOAD_PRESET
         results += if (cloudName == "YOUR_CLOUD_NAME" || preset == "YOUR_UPLOAD_PRESET") {
@@ -40,7 +44,7 @@ object ConfigDiagnostic {
             CheckResult(
                 "Cloudinary credenciales",
                 true,
-                "Cloud: $cloudName · Preset: $preset"
+                "Cloud y preset configurados"
             )
         }
 
@@ -49,7 +53,7 @@ object ConfigDiagnostic {
             val auth = Firebase.auth
             val user = auth.currentUser ?: auth.signInAnonymously().await().user
             if (user != null) {
-                CheckResult("Firebase Auth", true, "UID: ${user.uid.take(12)}…")
+                CheckResult("Firebase Auth", true, "Sesión anónima activa")
             } else {
                 CheckResult("Firebase Auth", false, "No se pudo obtener usuario anónimo")
             }
