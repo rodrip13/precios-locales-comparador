@@ -3,7 +3,6 @@ package com.rodrip.precioslocales.comparador.data.local.dao
 import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Insert
-import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 import com.rodrip.precioslocales.comparador.data.local.entity.Producto
@@ -22,8 +21,23 @@ interface ProductoDao {
     @Query("SELECT * FROM products WHERE id = :id")
     fun getProductByIdFlow(id: Long): Flow<Producto?>
 
-    @Query("SELECT * FROM products WHERE barcode = :barcode")
+    /**
+     * Un barcode identifica un solo producto (#8). Con el índice único parcial, el resultado
+     * es único; el ORDER BY id deja el comportamiento determinista igual con el índice.
+     *
+     * El `barcode != ''` NO es redundante: el índice `index_products_barcode` es parcial
+     * (`WHERE barcode IS NOT NULL AND barcode != ''`) y SQLite solo lo usa si el WHERE de la
+     * consulta incluye esa condición. Sin el término, `WHERE barcode = ?` hace full scan.
+     */
+    @Query("SELECT * FROM products WHERE barcode = :barcode AND barcode != '' ORDER BY id LIMIT 1")
     suspend fun getProductByBarcode(barcode: String): Producto?
+
+    /**
+     * Producto con ese barcode que NO sea el indicado: sirve para detectar la colisión al
+     * editar una ficha y asignarle el código de otro producto.
+     */
+    @Query("SELECT * FROM products WHERE barcode = :barcode AND barcode != '' AND id != :excludeId ORDER BY id LIMIT 1")
+    suspend fun getProductByBarcodeExcluding(barcode: String, excludeId: Long): Producto?
 
     @Query("SELECT * FROM products WHERE remoteId IS NULL")
     suspend fun getUnsynced(): List<Producto>
@@ -60,7 +74,13 @@ interface ProductoDao {
     """)
     fun getProductsWithPricesByStore(storeId: Long): Flow<List<ProductWithPrice>>
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    /**
+     * Sin `onConflict = REPLACE`: con el índice único de barcode, un REPLACE ante un barcode
+     * duplicado BORRA el producto existente y, en cascada, todo su historial de precios.
+     * Ahora un barcode repetido falla explícitamente y se resuelve en la capa de arriba
+     * (merge por barcode o error al editar).
+     */
+    @Insert
     suspend fun insertProduct(product: Producto): Long
 
     @Update
