@@ -1,0 +1,69 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ── Forma válida de un documento del catálogo ───────────────────────────
+    // El catálogo es el único dato que la app comparte: nombre, código de
+    // barras, peso, foto y quién lo subió.
+    function validProduct(data) {
+      return data.keys().hasOnly([
+               'barcode',
+               'name',
+               'weightQuantity',
+               'photoUrl',
+               'updatedAt',
+               'uploadedBy'
+             ])
+             && data.barcode is string
+             && data.barcode.size() > 0
+             && data.barcode.size() <= 64
+             && data.name is string
+             && data.name.size() > 0
+             && data.name.size() <= 120
+             && data.weightQuantity is string
+             && data.weightQuantity.size() <= 64
+             && data.photoUrl is string
+             && data.photoUrl.size() <= 1024
+             && data.updatedAt is int
+             && data.uploadedBy is string;
+    }
+
+    // ── Locales comerciales ────────────────────────────────────────────────
+    // Los locales NUNCA salen del teléfono (issue #1): la app ya no escribe
+    // ni lee esta colección. Queda denegada por completo, reads incluidos.
+    match /stores/{storeId} {
+      allow read, write: if false;
+    }
+
+    // ── Catálogo de productos ──────────────────────────────────────────────
+    match /products/{productId} {
+
+      // Lectura abierta para los autenticados: es lo que permite bajar el
+      // catálogo que subieron otros usuarios. La app usa auth anónima, así que
+      // "autenticado" es cualquier instalación con sesión iniciada.
+      allow read: if request.auth != null;
+
+      // Crear: solo el propio autor y solo con la forma del catálogo.
+      allow create: if request.auth != null
+                    && request.resource.data.uploadedBy == request.auth.uid
+                    && validProduct(request.resource.data);
+
+      // Modificar: el autor puede tocar su propio producto. Excepción: cualquiera
+      // puede completar SOLO la foto de un producto que todavía no tiene foto
+      // (es lo que hace la app al compartir un producto que ya existe en la
+      // nube). No se puede cambiar ningún otro campo ni pisar una foto que ya
+      // está.
+      allow update: if request.auth != null
+                    && (request.resource.data.uploadedBy == request.auth.uid
+                        || (resource.data.photoUrl == null
+                            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photoUrl'])))
+                    && validProduct(request.resource.data);
+
+      // Borrar: no hay forma de borrar un producto desde la app. Si un producto
+      // se sube mal, se queda y la limpieza se hace a mano desde la consola de
+      // Firebase.
+      allow delete: if false;
+    }
+  }
+}

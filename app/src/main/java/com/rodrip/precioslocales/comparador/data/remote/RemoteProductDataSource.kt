@@ -19,10 +19,21 @@ class RemoteProductDataSource(private val context: Context) {
     private val db = Firebase.firestore
     private val collection = db.collection("products")
 
+    /**
+     * Las reglas de Firestore exigen sesión iniciada para leer y escribir
+     * (`allow read: if request.auth != null`). La app usa auth anónima y la
+     * sesión se pide al arrancar desde `MainApplication`, así que sin esto
+     * una lectura temprana se llevaría un PERMISSION_DENIED.
+     */
+    private suspend fun ensureAuth() {
+        AnonymousAuthManager.ensureSignedIn()
+    }
+
     // ─── Búsqueda puntual por barcode (1 lectura Firestore) ───────────────────
 
     suspend fun fetchByBarcode(barcode: String): RemoteProductDto? {
         return try {
+            ensureAuth()
             val snapshot = collection
                 .whereEqualTo("barcode", barcode)
                 .limit(1)
@@ -45,6 +56,7 @@ class RemoteProductDataSource(private val context: Context) {
     suspend fun fetchByName(query: String): List<RemoteProductDto> {
         if (query.length < 4) return emptyList()
         return try {
+            ensureAuth()
             val end = query.dropLast(1) + (query.last() + 1)
             val snapshot = collection
                 .whereGreaterThanOrEqualTo("name", query)
@@ -69,13 +81,15 @@ class RemoteProductDataSource(private val context: Context) {
 
     suspend fun pushProduct(product: Producto, uploaderUid: String): PushResult {
         if (product.barcode.isNullOrBlank()) return PushResult.Error("Sin código de barras")
-        
+
         // Requisito: obligatorio tener imagen local para subir a la nube
         if (product.photoUri == null) {
             return PushResult.Error("La imagen es obligatoria para compartir el producto")
         }
 
         return try {
+            ensureAuth()
+
             // 1. Verificar duplicado en Firestore
             val existing = collection
                 .whereEqualTo("barcode", product.barcode)
@@ -127,8 +141,18 @@ class RemoteProductDataSource(private val context: Context) {
     suspend fun uploadMissingPhoto(product: Producto): String? {
         val remoteId = product.remoteId ?: return null
         val localUri = product.photoUri ?: return null
-        
+
         return try {
+            ensureAuth()
+
+            // Si el producto ya tiene foto en la nube, se reutiliza. Las reglas
+            // solo permiten completar una foto que falta (nunca pisar una que ya
+            // existe) y así no se vuelve a subir la imagen a Cloudinary en cada
+            // sincronización.
+            val snapshot = collection.document(remoteId).get().await()
+            val existingPhoto = snapshot.getString("photoUrl")
+            if (existingPhoto != null) return existingPhoto
+
             val remotePhotoUrl = uploadLocalPhoto(product)
             if (remotePhotoUrl != null) {
                 collection.document(remoteId).update("photoUrl", remotePhotoUrl).await()
@@ -154,6 +178,7 @@ class RemoteProductDataSource(private val context: Context) {
 
     suspend fun pullProductsSince(since: Long): List<RemoteProductDto> {
         return try {
+            ensureAuth()
             val snapshot = collection
                 .whereGreaterThan("updatedAt", since)
                 .get()
