@@ -83,6 +83,7 @@ class MainRepository(
 
     fun getAllProducts(): Flow<List<Producto>> = productDao.getAllProducts()
     suspend fun getProductById(id: Long) = productDao.getProductById(id)
+    fun getProductByIdFlow(id: Long): Flow<Producto?> = productDao.getProductByIdFlow(id)
 
     /**
      * Busca productos por nombre combinando fuentes local y Firestore.

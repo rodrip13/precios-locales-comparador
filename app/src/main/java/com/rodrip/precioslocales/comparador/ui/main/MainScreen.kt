@@ -150,6 +150,9 @@ fun MainScreen(storeViewModel: StoreViewModel) {
                     onNavigateBack = { navController.popBackStack() },
                     onHistoryClick = { pId, storeId -> 
                         navController.navigate(Screen.PriceHistory.createRoute(pId, storeId))
+                    },
+                    onEditProduct = { pId ->
+                        navController.navigate(Screen.AddEditProduct.createRoute(productId = pId))
                     }
                 )
             }

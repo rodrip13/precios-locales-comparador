@@ -173,6 +173,12 @@ class ProductViewModel(private val repository: MainRepository) : ViewModel() {
     }
 
     suspend fun getProductById(id: Long) = repository.getProductById(id)
+    fun getProductByIdFlow(id: Long): StateFlow<Producto?> = repository.getProductByIdFlow(id)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = null
+        )
     suspend fun getStoreById(id: Long) = repository.getStoreById(id)
 
     fun deleteProduct(product: Producto) {

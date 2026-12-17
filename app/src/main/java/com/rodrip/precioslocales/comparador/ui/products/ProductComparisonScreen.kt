@@ -7,17 +7,21 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.rodrip.precioslocales.comparador.data.local.entity.Producto
+import com.rodrip.precioslocales.comparador.data.local.entity.displayImageUrl
 import com.rodrip.precioslocales.comparador.data.local.model.StoreWithPrice
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
@@ -30,14 +34,11 @@ fun ProductComparisonScreen(
     viewModel: ProductViewModel,
     productId: Long,
     onNavigateBack: () -> Unit,
-    onHistoryClick: (Long, Long) -> Unit
+    onHistoryClick: (Long, Long) -> Unit,
+    onEditProduct: (Long) -> Unit
 ) {
     val storesWithPrices by viewModel.getStoresWithPricesForProduct(productId).collectAsState()
-    var product by remember { mutableStateOf<Producto?>(null) }
-
-    LaunchedEffect(productId) {
-        product = viewModel.getProductById(productId)
-    }
+    val product by viewModel.getProductByIdFlow(productId).collectAsState()
 
     Scaffold(
         topBar = {
@@ -46,6 +47,13 @@ fun ProductComparisonScreen(
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Volver")
+                    }
+                },
+                actions = {
+                    if (product != null) {
+                        IconButton(onClick = { onEditProduct(productId) }) {
+                            Icon(Icons.Rounded.Edit, contentDescription = "Editar producto")
+                        }
                     }
                 }
             )
@@ -105,10 +113,12 @@ fun ProductHeader(product: Producto) {
                 shape = MaterialTheme.shapes.medium
             ) {
                 AsyncImage(
-                    model = product.photoUri ?: "https://via.placeholder.com/150",
+                    model = product.displayImageUrl,
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
+                    contentScale = ContentScale.Crop,
+                    placeholder = rememberVectorPainter(image = Icons.Rounded.Inventory2),
+                    error = rememberVectorPainter(image = Icons.Rounded.Inventory2)
                 )
             }
             Spacer(modifier = Modifier.width(16.dp))

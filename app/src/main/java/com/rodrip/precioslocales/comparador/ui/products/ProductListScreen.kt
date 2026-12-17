@@ -19,6 +19,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.rodrip.precioslocales.comparador.data.local.entity.Producto
+import com.rodrip.precioslocales.comparador.data.local.entity.displayImageUrl
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import com.rodrip.precioslocales.comparador.data.local.model.ProductWithPrice
 import java.util.Locale
 
@@ -130,10 +132,12 @@ fun ProductItem(
                 shape = MaterialTheme.shapes.small
             ) {
                 AsyncImage(
-                    model = product.photoUri ?: product.remotePhotoUrl ?: "https://via.placeholder.com/150",
+                    model = product.displayImageUrl,
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
+                    contentScale = ContentScale.Crop,
+                    placeholder = rememberVectorPainter(image = Icons.Rounded.Inventory2),
+                    error = rememberVectorPainter(image = Icons.Rounded.Inventory2)
                 )
             }
             
@@ -150,7 +154,7 @@ fun ProductItem(
                     style = MaterialTheme.typography.bodySmall
                 )
                 Text(
-                    text = "$ ${"%.2f".format(Locale.getDefault(), price)}",
+                    text = "$ ${"%.2f".format(price)}",
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Black,
