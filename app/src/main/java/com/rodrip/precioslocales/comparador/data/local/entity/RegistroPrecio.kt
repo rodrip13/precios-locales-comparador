@@ -23,7 +23,15 @@ import androidx.room.PrimaryKey
     ],
     indices = [
         Index(value = ["productId"]),
-        Index(value = ["storeId"])
+        Index(value = ["storeId"]),
+        // Cubre el "último precio por local" de #15: filtra por producto y local y ya viene
+        // ordenado por timestamp DESC, así que la consulta no necesita el MAX(timestamp)
+        // correlacionado ni un ORDER BY aparte.
+        Index(
+            value = ["productId", "storeId", "timestamp"],
+            orders = [Index.Order.ASC, Index.Order.ASC, Index.Order.DESC],
+            name = "index_price_records_product_store_timestamp"
+        )
     ]
 )
 data class RegistroPrecio(

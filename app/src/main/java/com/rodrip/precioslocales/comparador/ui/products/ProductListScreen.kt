@@ -22,6 +22,7 @@ import com.rodrip.precioslocales.comparador.data.local.entity.Producto
 import com.rodrip.precioslocales.comparador.data.local.entity.RegistroPrecio
 import com.rodrip.precioslocales.comparador.data.local.entity.displayImageUrl
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rodrip.precioslocales.comparador.data.local.model.ProductWithPrice
 import com.rodrip.precioslocales.comparador.data.local.model.StoreWithPrice
 import kotlinx.coroutines.flow.Flow
@@ -38,7 +39,11 @@ fun ProductListScreen(
     onNavigateBack: () -> Unit,
     onProductClick: (Long) -> Unit
 ) {
-    val productsWithPrices by viewModel.getProductsWithPricesByStore(storeId).collectAsState()
+    // remember: sin esto, cada recomposición crea un StateFlow nuevo (stateIn dentro del
+    // composable), que reinicia la suscripción a Room y hace parpadear la lista vacía.
+    val productsWithPrices by remember(storeId) {
+        viewModel.getProductsWithPricesByStore(storeId)
+    }.collectAsStateWithLifecycle()
     var storeName by remember { mutableStateOf("") }
 
     // Producto pendiente de borrar: el borrado pide confirmación (issue #7).

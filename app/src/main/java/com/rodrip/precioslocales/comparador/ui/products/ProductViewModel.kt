@@ -1,5 +1,6 @@
 package com.rodrip.precioslocales.comparador.ui.products
 
+import android.database.sqlite.SQLiteConstraintException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rodrip.precioslocales.comparador.data.local.entity.LocalComercial
@@ -9,6 +10,7 @@ import com.rodrip.precioslocales.comparador.data.local.model.ProductWithPrice
 import com.rodrip.precioslocales.comparador.data.local.model.StoreWithPrice
 import com.rodrip.precioslocales.comparador.data.repository.MainRepository
 import com.rodrip.precioslocales.comparador.data.repository.ProductLookupResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.Flow
@@ -177,28 +179,46 @@ class ProductViewModel(private val repository: MainRepository) : ViewModel() {
             }
 
             // ── 2. Barcode ──────────────────────────────────────────────────
-            // PUNTO DE ENGANCHE WS-4 (issue #8): chequeo de colisión de barcode.
-            // Si el barcode ya pertenece a otro producto, reportá con onError(...)
-            // y hacé return@launch sin guardar nada.
+            // El barcode se guarda SIEMPRE canónico (sin espacios): es la forma en que lo
+            // busca el sync (WS-1) y en que se compara contra lo que ya está guardado.
+            // Comparar el valor crudo dejaría pasar colisiones: " 111111 " y "111111"
+            // son el mismo producto.
+            val canonicalBarcode = barcode?.trim()?.takeIf { it.isNotEmpty() }
+
+            // Chequeo de colisión (#8): si ese barcode ya es de OTRO producto, no se
+            // guarda nada. Sin este chequeo, el índice único de la migración 4→5
+            // revienta el guardado con una SQLiteConstraintException.
+            // Al crear (productId == 0) no hay colisión: el producto con ese barcode
+            // se actualiza (merge), que es el comportamiento de siempre.
+            if (productId != 0L && canonicalBarcode != null) {
+                val dueno = repository.getProductByBarcodeExcluding(canonicalBarcode, productId)
+                if (dueno != null) {
+                    onError(
+                        "El código de barras $canonicalBarcode ya lo tiene " +
+                            "el producto \"${dueno.name}\""
+                    )
+                    return@launch
+                }
+            }
 
             // ── 3. Armado del producto ─────────────────────────────────────
             // Se parte siempre del producto existente: reconstruir la entidad
             // desde cero pierde remoteId, remotePhotoUrl y createdAt.
             val existing = when {
                 productId != 0L -> repository.getProductById(productId)
-                !barcode.isNullOrBlank() -> repository.getProductByBarcode(barcode)
+                canonicalBarcode != null -> repository.getProductByBarcode(canonicalBarcode)
                 else -> null
             }
 
             val updated = existing?.copy(
-                barcode = barcode ?: existing.barcode,
+                barcode = canonicalBarcode ?: existing.barcode,
                 name = name,
                 weightQuantity = weightQuantity,
                 photoUri = photoUri ?: existing.photoUri,
                 remoteId = remoteId ?: existing.remoteId,
                 remotePhotoUrl = remotePhotoUrl ?: existing.remotePhotoUrl
             ) ?: Producto(
-                barcode = barcode,
+                barcode = canonicalBarcode,
                 name = name,
                 weightQuantity = weightQuantity,
                 photoUri = photoUri,
@@ -216,19 +236,30 @@ class ProductViewModel(private val repository: MainRepository) : ViewModel() {
                 abs(lastPrice - price) > PRICE_EPSILON
 
             // ── 5. Guardado ────────────────────────────────────────────────
-            val savedId = if (existing != null) {
-                repository.updateProduct(updated)
-                existing.id
-            } else {
-                repository.insertProduct(updated)
-            }
+            try {
+                val savedId = if (existing != null) {
+                    repository.updateProduct(updated)
+                    existing.id
+                } else {
+                    repository.insertProduct(updated)
+                }
 
-            if (needsPriceRecord) {
-                repository.insertPriceRecord(
-                    RegistroPrecio(productId = savedId, storeId = storeId, price = price)
-                )
+                if (needsPriceRecord) {
+                    repository.insertPriceRecord(
+                        RegistroPrecio(productId = savedId, storeId = storeId, price = price)
+                    )
+                }
+                onSuccess()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SQLiteConstraintException) {
+                // Defensa en capas: el chequeo de colisión debería haberlo atrapado antes,
+                // pero con el índice único una colisión que se cuela revienta el guardado.
+                // Sin esto, la app se cae.
+                onError("Ese código de barras ya pertenece a otro producto")
+            } catch (e: Exception) {
+                onError("No se pudo guardar el producto")
             }
-            onSuccess()
         }
     }
 
