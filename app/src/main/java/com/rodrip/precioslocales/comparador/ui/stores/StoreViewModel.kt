@@ -114,6 +114,11 @@ class StoreViewModel(private val repository: MainRepository) : ViewModel() {
         viewModelScope.launch { repository.toggleDepartment(dept) }
     }
 
+    /** Vuelve al filtro de zonas "todas": se muestran todos los departamentos. */
+    fun showAllDepartments() {
+        viewModelScope.launch { repository.showAllDepartments() }
+    }
+
     suspend fun getStoreById(id: Long): LocalComercial? = repository.getStoreById(id)
     fun searchStores(query: String): Flow<List<LocalComercial>> = repository.searchStores(query)
     fun deleteStore(store: LocalComercial) { viewModelScope.launch { repository.deleteStore(store) } }

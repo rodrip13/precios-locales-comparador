@@ -114,6 +114,7 @@ fun StoreListScreen(
         DepartmentFilterSheet(
             activeDepartments = activeDepartments,
             onToggle = { dept -> viewModel.toggleDepartment(dept) },
+            onShowAll = { viewModel.showAllDepartments() },
             onDismiss = { showDeptSheet = false }
         )
     }
@@ -302,6 +303,7 @@ fun StoreItem(
 private fun DepartmentFilterSheet(
     activeDepartments: Set<String>,
     onToggle: (String) -> Unit,
+    onShowAll: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -319,11 +321,38 @@ private fun DepartmentFilterSheet(
             )
             Text(
                 if (activeDepartments.isEmpty()) "Mostrando todos los departamentos"
-                else "Mostrando ${activeDepartments.size} departamento(s)",
+                else "Mostrando ${activeDepartments.size} de ${UruguayGeo.getDepartmentNames().size} departamentos",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(12.dp))
+
+            // Estado "todas" explícito: con todas las zonas no hay ningún
+            // departamento tildado, y es una opción que se puede volver a elegir.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onShowAll() }
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                RadioButton(
+                    selected = activeDepartments.isEmpty(),
+                    onClick = { onShowAll() }
+                )
+                Spacer(Modifier.width(8.dp))
+                Text("Todas las zonas", style = MaterialTheme.typography.bodyMedium)
+            }
+
+            if (activeDepartments.isNotEmpty()) {
+                Text(
+                    "Desmarcá un departamento para excluirlo de la lista.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 4.dp)
+                )
+            }
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -338,7 +367,7 @@ private fun DepartmentFilterSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Checkbox(
-                            checked = activeDepartments.isEmpty() || dept in activeDepartments,
+                            checked = dept in activeDepartments,
                             onCheckedChange = { onToggle(dept) }
                         )
                         Spacer(Modifier.width(8.dp))
