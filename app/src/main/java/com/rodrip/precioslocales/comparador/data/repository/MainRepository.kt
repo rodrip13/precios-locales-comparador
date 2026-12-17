@@ -196,20 +196,31 @@ class MainRepository(
     fun searchProducts(query: String) = productDao.searchProducts(query)
     fun getProductsWithPricesByStore(storeId: Long): Flow<List<ProductWithPrice>> =
         productDao.getProductsWithPricesByStore(storeId)
-    suspend fun insertProduct(product: Producto) = productDao.insertProduct(withLocalPhoto(product))
-    suspend fun updateProduct(product: Producto) = productDao.updateProduct(withLocalPhoto(product))
+    suspend fun insertProduct(product: Producto) = productDao.insertProduct(prepareForSave(product))
+    suspend fun updateProduct(product: Producto) = productDao.updateProduct(prepareForSave(product))
 
     /**
-     * Si el producto no tiene foto local, pero sí una foto remota, la baja al
-     * dispositivo antes de guardarlo.
+     * Prepara el producto antes de guardarlo en Room.
      *
-     * Es el caso de un producto elegido del autocompletado: la sugerencia
-     * muestra la URL remota (sin descargar nada) y la imagen se baja recién
-     * cuando el usuario guarda el producto. Así el resto de las sugerencias no
-     * dejan archivos huérfanos en el almacenamiento, y el producto guardado
-     * queda con su foto en disco, que es lo que necesita el push a la nube
-     * (sin foto local el push se rechaza).
+     * - El barcode se guarda canónico (sin espacios). El pull busca por el
+     *   barcode remoto y tiene que encontrar el producto local: si el local
+     *   quedó con espacios, el pull no lo encuentra e inserta un segundo
+     *   producto. El push también deriva el id del documento de ahí.
+     * - Si el producto no tiene foto local pero sí una foto remota, la baja al
+     *   dispositivo: es el caso de un producto elegido del autocompletado, que
+     *   muestra la URL remota (sin descargar nada) y baja la imagen recién
+     *   cuando el usuario guarda. Así el resto de las sugerencias no dejan
+     *   archivos huérfanos en el almacenamiento, y el producto guardado queda
+     *   con su foto en disco, que es lo que necesita el push a la nube (sin
+     *   foto local el push se rechaza).
      */
+    private suspend fun prepareForSave(product: Producto): Producto {
+        val withPhoto = withLocalPhoto(product)
+        val trimmed = withPhoto.barcode?.trim()
+        val barcode = if (!trimmed.isNullOrEmpty()) trimmed else withPhoto.barcode
+        return if (barcode == withPhoto.barcode) withPhoto else withPhoto.copy(barcode = barcode)
+    }
+
     private suspend fun withLocalPhoto(product: Producto): Producto {
         val photoUri = product.photoUri
         if (photoUri != null) {

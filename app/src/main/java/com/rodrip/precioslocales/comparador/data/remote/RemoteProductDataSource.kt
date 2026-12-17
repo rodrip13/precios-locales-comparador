@@ -101,6 +101,13 @@ class RemoteProductDataSource(private val context: Context) {
     suspend fun pushProduct(product: Producto, uploaderUid: String): PushResult {
         if (product.barcode.isNullOrBlank()) return PushResult.Error("Sin código de barras")
 
+        // Barcode canónico: el mismo código, con o sin espacios, tiene que
+        // apuntar al mismo documento y guardarse igual. Si el id se derivara
+        // del valor sin trim y el campo guardara el valor con espacios, el
+        // dedup no encontraría nunca el documento y el push rebotaría para
+        // siempre (el producto nunca entraría al catálogo compartido).
+        val barcode = product.barcode.trim()
+
         // Requisito: obligatorio tener imagen local para subir a la nube
         if (product.photoUri == null) {
             return PushResult.Error("La imagen es obligatoria para compartir el producto")
@@ -111,7 +118,7 @@ class RemoteProductDataSource(private val context: Context) {
 
             // 1. Verificar duplicado en Firestore
             val existing = collection
-                .whereEqualTo("barcode", product.barcode)
+                .whereEqualTo("barcode", barcode)
                 .limit(1)
                 .get()
                 .await()
@@ -119,7 +126,7 @@ class RemoteProductDataSource(private val context: Context) {
             if (!existing.isEmpty) {
                 val doc = existing.documents.first()
                 val dto = doc.toDto()
-                
+
                 // Si ya existe pero no tiene foto en la nube, y nosotros sí tenemos localmente,
                 // aprovechamos para subirla.
                 if (dto.photoUrl == null) {
@@ -129,7 +136,7 @@ class RemoteProductDataSource(private val context: Context) {
                         return PushResult.Uploaded(doc.id, newPhotoUrl)
                     }
                 }
-                
+
                 return PushResult.AlreadyExists(dto.remoteId, dto.photoUrl)
             }
 
@@ -140,14 +147,14 @@ class RemoteProductDataSource(private val context: Context) {
             // empujes del mismo barcode apuntan al mismo documento, así un
             // reintento no deja duplicados.
             val data = hashMapOf(
-                "barcode" to product.barcode,
+                "barcode" to barcode,
                 "name" to product.name,
                 "weightQuantity" to product.weightQuantity,
                 "photoUrl" to remotePhotoUrl,
                 "updatedAt" to System.currentTimeMillis(),
                 "uploadedBy" to uploaderUid
             )
-            val docRef = collection.document(documentIdForBarcode(product.barcode!!))
+            val docRef = collection.document(documentIdForBarcode(barcode))
             docRef.set(data).await()
             PushResult.Uploaded(docRef.id, remotePhotoUrl)
 
@@ -190,7 +197,10 @@ class RemoteProductDataSource(private val context: Context) {
         val uriStr = product.photoUri ?: return@withContext null
         val compressed = ImageCompressor.compress(context, Uri.parse(uriStr))
         compressed?.let {
-            val url = CloudinaryUploader.upload(it, folder = "products/${product.barcode}")
+            // Carpeta canónica: el mismo producto no debe aparecer en dos
+            // carpetas distintas por tener espacios en el barcode.
+            val folderBarcode = product.barcode?.trim().orEmpty()
+            val url = CloudinaryUploader.upload(it, folder = "products/$folderBarcode")
             it.delete() // limpiar archivo temporal
             url
         }
@@ -247,6 +257,9 @@ class RemoteProductDataSource(private val context: Context) {
      * un reintento no crea duplicados. Para los barcodes "normales"
      * (alfanuméricos) el id queda legible; para los raros se usa el hash
      * SHA-256, que además evita colisiones.
+     *
+     * El barcode llega canónico (sin espacios) desde `pushProduct`; el trim
+     * interno es solo una red de seguridad.
      */
     private fun documentIdForBarcode(barcode: String): String {
         val clean = barcode.trim()
