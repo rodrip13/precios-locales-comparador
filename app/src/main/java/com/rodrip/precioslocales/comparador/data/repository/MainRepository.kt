@@ -114,9 +114,11 @@ class MainRepository(
             val localByBarcode = dto.barcode.takeIf { it.isNotBlank() }
                 ?.let { productDao.getProductByBarcode(it) }
 
-            // Descarga la imagen remota si no la tenemos aún
+            // No se baja la foto de las sugerencias: se usa la URL remota y la
+            // UI la muestra y cachea. Antes cada búsqueda bajaba hasta 8
+            // imágenes al almacenamiento permanente del dispositivo y dejaba
+            // todas huérfanas salvo la que el usuario elegía.
             val localPhotoUri = localByBarcode?.photoUri
-                ?: dto.photoUrl?.let { ImageCompressor.downloadAndSave(context, it) }
 
             val merged_product = if (localByBarcode != null) {
                 // Merge: usa id local pero datos de la nube (foto/nombre/peso)
@@ -194,8 +196,24 @@ class MainRepository(
     fun searchProducts(query: String) = productDao.searchProducts(query)
     fun getProductsWithPricesByStore(storeId: Long): Flow<List<ProductWithPrice>> =
         productDao.getProductsWithPricesByStore(storeId)
-    suspend fun insertProduct(product: Producto) = productDao.insertProduct(product)
-    suspend fun updateProduct(product: Producto) = productDao.updateProduct(product)
+    suspend fun insertProduct(product: Producto) = productDao.insertProduct(withLocalPhoto(product))
+    suspend fun updateProduct(product: Producto) = productDao.updateProduct(withLocalPhoto(product))
+
+    /**
+     * Si el producto tiene una URL de foto en vez de un archivo local, la baja
+     * al dispositivo antes de guardarlo.
+     *
+     * Es el caso de un producto elegido del autocompletado: la sugerencia
+     * muestra la URL remota (sin descargar nada) y la imagen se baja recién
+     * cuando el usuario guarda el producto. Así el resto de las sugerencias
+     * no dejan archivos huérfanos en el almacenamiento.
+     */
+    private suspend fun withLocalPhoto(product: Producto): Producto {
+        val photoUri = product.photoUri ?: return product
+        if (!photoUri.startsWith("http://") && !photoUri.startsWith("https://")) return product
+        val localUri = ImageCompressor.downloadAndSave(context, photoUri) ?: return product
+        return product.copy(photoUri = localUri)
+    }
     suspend fun deleteProduct(product: Producto) = productDao.deleteProduct(product)
 
     // ── Price operations ──────────────────────────────────────────────────────

@@ -2,6 +2,7 @@ package com.rodrip.precioslocales.comparador.data.remote
 
 import android.content.Context
 import android.net.Uri
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.ktx.firestore
 import com.google.firebase.ktx.Firebase
 import com.rodrip.precioslocales.comparador.data.local.entity.Producto
@@ -9,12 +10,22 @@ import com.rodrip.precioslocales.comparador.data.util.ImageCompressor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import java.security.MessageDigest
 
 /**
  * Acceso a datos remotos: Firestore para el catálogo, Cloudinary para las imágenes.
  * Principio First-Local: solo se consulta cuando es necesario.
  */
 class RemoteProductDataSource(private val context: Context) {
+
+    companion object {
+        /**
+         * Cantidad de documentos que trae cada página del pull. Paginar evita
+         * una consulta gigante (y que se corte) cuando el catálogo tiene
+         * muchos productos publicados desde la última sync.
+         */
+        const val PULL_PAGE_SIZE = 200L
+    }
 
     private val db = Firebase.firestore
     private val collection = db.collection("products")
@@ -125,7 +136,9 @@ class RemoteProductDataSource(private val context: Context) {
             // 2. Subir imagen a Cloudinary
             val remotePhotoUrl = uploadLocalPhoto(product) ?: return PushResult.Error("Error al subir la imagen")
 
-            // 3. Escribir documento en Firestore
+            // 3. Escribir documento en Firestore con id determinístico: dos
+            // empujes del mismo barcode apuntan al mismo documento, así un
+            // reintento no deja duplicados.
             val data = hashMapOf(
                 "barcode" to product.barcode,
                 "name" to product.name,
@@ -134,7 +147,8 @@ class RemoteProductDataSource(private val context: Context) {
                 "updatedAt" to System.currentTimeMillis(),
                 "uploadedBy" to uploaderUid
             )
-            val docRef = collection.add(data).await()
+            val docRef = collection.document(documentIdForBarcode(product.barcode!!))
+            docRef.set(data).await()
             PushResult.Uploaded(docRef.id, remotePhotoUrl)
 
         } catch (e: Exception) {
@@ -187,11 +201,33 @@ class RemoteProductDataSource(private val context: Context) {
     suspend fun pullProductsSince(since: Long): List<RemoteProductDto> {
         return try {
             ensureAuth()
-            val snapshot = collection
-                .whereGreaterThan("updatedAt", since)
-                .get()
-                .await()
-            snapshot.documents.mapNotNull { it.toDto() }
+
+            val pulled = mutableListOf<RemoteProductDto>()
+            var lastDocument: DocumentSnapshot? = null
+
+            while (true) {
+                var query = collection
+                    .whereGreaterThan("updatedAt", since)
+                    .orderBy("updatedAt")
+                    .limit(PULL_PAGE_SIZE)
+
+                val cursor = lastDocument
+                if (cursor != null) {
+                    query = query.startAfter(cursor)
+                }
+
+                val snapshot = query.get().await()
+                val documents = snapshot.documents
+                if (documents.isEmpty()) break
+
+                pulled += documents.mapNotNull { it.toDto() }
+
+                // Última página: no hay nada más que traer.
+                if (documents.size < PULL_PAGE_SIZE) break
+                lastDocument = documents.last()
+            }
+
+            pulled
         } catch (e: Exception) {
             // El pull NUNCA devuelve una lista vacía por error: si no se puede
             // traer el catálogo, el error tiene que llegar a la UI. Si se
@@ -202,6 +238,28 @@ class RemoteProductDataSource(private val context: Context) {
             }
             throw e
         }
+    }
+
+    /**
+     * ID determinístico del documento de Firestore para un barcode.
+     *
+     * Con un id fijo, dos empujes del mismo barcode apuntan al mismo documento:
+     * un reintento no crea duplicados. Para los barcodes "normales"
+     * (alfanuméricos) el id queda legible; para los raros se usa el hash
+     * SHA-256, que además evita colisiones.
+     */
+    private fun documentIdForBarcode(barcode: String): String {
+        val clean = barcode.trim()
+        return if (clean.length in 1..100 && clean.all { it.isLetterOrDigit() }) {
+            "bc_$clean"
+        } else {
+            "bch_" + sha256(clean)
+        }
+    }
+
+    private fun sha256(value: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
     }
 
     // ─── Helper ───────────────────────────────────────────────────────────────

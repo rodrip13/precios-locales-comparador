@@ -49,16 +49,21 @@ service cloud.firestore {
                     && request.resource.data.uploadedBy == request.auth.uid
                     && validProduct(request.resource.data);
 
-      // Modificar: el autor puede tocar su propio producto. Excepción: cualquiera
-      // puede completar SOLO la foto de un producto que todavía no tiene foto
-      // (es lo que hace la app al compartir un producto que ya existe en la
-      // nube). No se puede cambiar ningún otro campo ni pisar una foto que ya
-      // está.
+      // Modificar: solo el autor original puede cambiar su propio producto
+      // (ni siquiera puede quedarse con un producto que ya había subido otro:
+      // el push usa un id determinístico por barcode, así que un `set` sobre un
+      // documento ajeno tiene que rebotar). Excepción: cualquiera puede
+      // completar SOLO la foto de un producto que todavía no tiene foto (es lo
+      // que hace la app al compartir un producto que ya existe en la nube). No
+      // se puede cambiar ningún otro campo ni pisar una foto que ya está.
       allow update: if request.auth != null
-                    && (request.resource.data.uploadedBy == request.auth.uid
-                        || (resource.data.photoUrl == null
-                            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photoUrl'])))
-                    && validProduct(request.resource.data);
+                    && validProduct(request.resource.data)
+                    && (
+                         (resource.data.uploadedBy == request.auth.uid
+                          && request.resource.data.uploadedBy == request.auth.uid)
+                         || (resource.data.photoUrl == null
+                             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photoUrl']))
+                       );
 
       // Borrar: no hay forma de borrar un producto desde la app. Si un producto
       // se sube mal, se queda y la limpieza se hace a mano desde la consola de
