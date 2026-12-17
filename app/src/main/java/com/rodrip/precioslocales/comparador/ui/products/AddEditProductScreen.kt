@@ -1,8 +1,8 @@
 package com.rodrip.precioslocales.comparador.ui.products
 
 import android.Manifest
-import android.graphics.Bitmap
 import android.net.Uri
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -36,9 +36,15 @@ import com.google.mlkit.vision.segmentation.subject.SubjectSegmentation
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions
 import com.rodrip.precioslocales.comparador.ui.components.BarcodeScannerView
 import com.rodrip.precioslocales.comparador.data.local.entity.displayImageUrl
+import com.rodrip.precioslocales.comparador.data.util.ImageCompressor
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.*
+
+private const val TAG = "AddEditProduct"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -177,26 +183,29 @@ fun AddEditProductScreen(
         // Feedback visual inmediato: mostramos la foto original mientras la IA trabaja
         photoUri = sourceUri.toString()
         isProcessingImage = true
-        
-        try {
-            val image = InputImage.fromFilePath(context, sourceUri)
-            segmenter.process(image)
-                .addOnSuccessListener { result ->
+
+        scope.launch {
+            // Decodificar, segmentar y comprimir van fuera del hilo principal:
+            // ahí es donde se trababa la pantalla.
+            val savedPath = withContext(Dispatchers.IO) {
+                try {
+                    val image = InputImage.fromFilePath(context, sourceUri)
+                    val result = segmenter.process(image).await()
                     val foregroundBitmap = result.foregroundBitmap
                     if (foregroundBitmap != null) {
-                        val file = File(context.cacheDir, "product_${UUID.randomUUID()}.jpg")
-                        file.outputStream().use { out ->
-                            foregroundBitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
-                        }
-                        // Actualizamos con la versión recortada automáticamente
-                        photoUri = Uri.fromFile(file).toString()
+                        ImageCompressor.saveBitmap(context, foregroundBitmap)
+                    } else {
+                        // Sin primer plano: guardamos el original, la foto no se pierde.
+                        ImageCompressor.copyOriginal(context, sourceUri)
                     }
-                    isProcessingImage = false
+                } catch (e: Exception) {
+                    Log.w(TAG, "Falló la segmentación, se guarda el original: ${e.message}")
+                    ImageCompressor.copyOriginal(context, sourceUri)
                 }
-                .addOnFailureListener {
-                    isProcessingImage = false
-                }
-        } catch (e: Exception) {
+            }
+            if (savedPath != null) {
+                photoUri = savedPath
+            }
             isProcessingImage = false
         }
     }

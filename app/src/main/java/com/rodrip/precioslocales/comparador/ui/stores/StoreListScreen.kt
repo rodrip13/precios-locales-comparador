@@ -24,7 +24,9 @@ import androidx.compose.ui.unit.dp
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.rodrip.precioslocales.comparador.data.local.entity.LocalComercial
+import com.rodrip.precioslocales.comparador.data.local.model.ProductWithPrice
 import com.rodrip.precioslocales.comparador.data.model.UruguayGeo
+import kotlinx.coroutines.flow.Flow
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -43,6 +45,58 @@ fun StoreListScreen(
 
     var showFabMenu by remember { mutableStateOf(false) }
     var showDeptSheet by remember { mutableStateOf(false) }
+
+    // Local pendiente de borrar: el borrado pide confirmación (issue #7).
+    var storeToDelete by remember { mutableStateOf<LocalComercial?>(null) }
+
+    storeToDelete?.let { store ->
+        // Productos con precio en ese local: el borrado se lleva sus registros
+        // por CASCADE, así que primero se cuenta y después se confirma.
+        val productosFlow: Flow<List<ProductWithPrice>?> = remember(store.id) {
+            viewModel.getProductsWithPricesByStore(store.id)
+        }
+        val productos by productosFlow.collectAsState(initial = null)
+        val cantidadProductos = productos?.size
+        AlertDialog(
+            onDismissRequest = { storeToDelete = null },
+            title = { Text("Borrar local") },
+            text = {
+                Column {
+                    Text("¿Borrar \"${store.name}\"?")
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        when {
+                            cantidadProductos == null -> "Contando los precios registrados..."
+                            cantidadProductos == 0 -> "Este local no tiene precios registrados."
+                            cantidadProductos == 1 -> "Se borra el precio de 1 producto de este local."
+                            else -> "Se borran los precios de $cantidadProductos productos de este local."
+                        }
+                    )
+                    Text(
+                        "Los productos quedan guardados, pero sin precio en ${store.name}.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(
+                        "Esta acción no se puede deshacer.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.deleteStore(store)
+                        storeToDelete = null
+                    },
+                    enabled = productos != null
+                ) { Text("Borrar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { storeToDelete = null }) { Text("Cancelar") }
+            }
+        )
+    }
 
     // Permiso de ubicación para "Cerca de mí"
     val locationPermLauncher = rememberLauncherForActivityResult(
@@ -186,7 +240,7 @@ fun StoreListScreen(
                             distanceText = distanceText,
                             onClick = { onStoreClick(store.id) },
                             onEdit = { onEditStore(store.id) },
-                            onDelete = { viewModel.deleteStore(store) }
+                            onDelete = { storeToDelete = store }
                         )
                     }
                 }
