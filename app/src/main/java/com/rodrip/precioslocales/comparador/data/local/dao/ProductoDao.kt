@@ -35,6 +35,9 @@ interface ProductoDao {
     /**
      * Producto con ese barcode que NO sea el indicado: sirve para detectar la colisión al
      * editar una ficha y asignarle el código de otro producto.
+     *
+     * El `barcode != ''` mantiene la consulta en el índice parcial `index_products_barcode`
+     * (mismo motivo que en [getProductByBarcode]): sin ese término el planner hace full scan.
      */
     @Query("SELECT * FROM products WHERE barcode = :barcode AND barcode != '' AND id != :excludeId ORDER BY id LIMIT 1")
     suspend fun getProductByBarcodeExcluding(barcode: String, excludeId: Long): Producto?
