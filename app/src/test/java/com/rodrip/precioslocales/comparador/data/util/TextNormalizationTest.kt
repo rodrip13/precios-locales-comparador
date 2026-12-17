@@ -51,4 +51,19 @@ class TextNormalizationTest {
         assertFalse(containsNormalized("Leche", ""))
         assertFalse(containsNormalized("Leche", null))
     }
+
+    @Test
+    fun matcheaPorCodigoDeBarrasExacto() {
+        assertTrue(matchesQuery("Leche Entera 1L", "7790123456789", "7790123456789"))
+        assertTrue(matchesQuery("Leche Entera 1L", "7790123456789", " 7790123456789 "))
+        assertFalse(matchesQuery("Leche Entera 1L", "7790123456789", "77901234567"))
+    }
+
+    @Test
+    fun matcheaPorNombreIgnorandoAcentosYMausculas() {
+        assertTrue(matchesQuery("Limón en lata", "", "limon"))
+        assertTrue(matchesQuery("Limón en lata", null, "LIMÓN"))
+        assertTrue(matchesQuery("Limón en lata", null, "en lata"))
+        assertFalse(matchesQuery("Limón en lata", null, "naranja"))
+    }
 }

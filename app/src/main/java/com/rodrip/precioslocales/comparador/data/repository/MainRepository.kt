@@ -17,8 +17,12 @@ import com.rodrip.precioslocales.comparador.data.local.model.StoreWithPrice
 import com.rodrip.precioslocales.comparador.data.remote.RemoteProductDataSource
 import com.rodrip.precioslocales.comparador.data.remote.RemoteUnavailableException
 import com.rodrip.precioslocales.comparador.data.util.ImageCompressor
+import com.rodrip.precioslocales.comparador.data.util.isAsciiOnly
+import com.rodrip.precioslocales.comparador.data.util.matchesQuery
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.withContext
@@ -112,7 +116,7 @@ class MainRepository(
         }
 
         // 1. Primero emite resultados locales de inmediato para baja latencia
-        val localResults = productDao.searchProductsOnce(query)
+        val localResults = searchLocalOnce(query, 8)
         emit(ProductSearchResults(localResults))
 
         // 2. Consulta Firestore en paralelo
@@ -221,7 +225,42 @@ class MainRepository(
      */
     suspend fun getProductByBarcodeExcluding(barcode: String, excludeId: Long) =
         productDao.getProductByBarcodeExcluding(barcode, excludeId)
-    fun searchProducts(query: String) = productDao.searchProducts(query)
+    /**
+     * Busqueda de productos por nombre o codigo de barras (#12).
+     *
+     * Son dos caminos que se fusionan:
+     *  - SQL: `LIKE` por nombre y coincidencia exacta por barcode. La parte del
+     *    barcode lleva `barcode != ''` para que use el indice parcial de WS-4
+     *    (`index_products_barcode`). El `LIKE` de SQLite ya ignora mayusculas
+     *    para ASCII.
+     *  - Memoria: los productos cuyo nombre tiene acentos, filtrados con la
+     *    normalizacion compartida. Es lo unico que ignora acentos: SQLite no
+     *    los compara, asi que sin esta pasada buscar "limon" no encontraria
+     *    "Limon".
+     *
+     * El catalogo local es chico, asi que la pasada en memoria es barata.
+     */
+    fun searchProducts(query: String): Flow<List<Producto>> {
+        val q = query.trim()
+        return combine(
+            productDao.searchProducts(q),
+            productDao.getAllProducts()
+        ) { porSql, catalogo ->
+            val conAcentos = catalogo
+                .filter { !isAsciiOnly(it.name) && matchesQuery(it.name, it.barcode, q) }
+            (porSql + conAcentos).distinctBy { it.id }.sortedBy { it.name }
+        }
+    }
+
+    /** Parte local de la busqueda por nombre: una sola emision, con tope. */
+    private suspend fun searchLocalOnce(query: String, limit: Int): List<Producto> {
+        val q = query.trim()
+        val porSql = productDao.searchProductsOnce(q)
+        val conAcentos = productDao.getAllProducts().first()
+            .filter { !isAsciiOnly(it.name) && matchesQuery(it.name, it.barcode, q) }
+        return (porSql + conAcentos).distinctBy { it.id }.sortedBy { it.name }.take(limit)
+    }
+
     fun getProductsWithPricesByStore(storeId: Long): Flow<List<ProductWithPrice>> =
         productDao.getProductsWithPricesByStore(storeId)
     suspend fun insertProduct(product: Producto) = productDao.insertProduct(prepareForSave(product))

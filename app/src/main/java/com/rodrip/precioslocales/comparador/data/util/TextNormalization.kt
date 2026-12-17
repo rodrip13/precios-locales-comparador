@@ -45,3 +45,15 @@ fun containsNormalized(text: String?, query: String?): Boolean {
     if (needle.isEmpty()) return false
     return normalizeText(text).contains(needle)
 }
+
+/**
+ * True cuando un producto coincide con la query de busqueda: por codigo de
+ * barras (exacto, sin espacios: es como se guardan) o por nombre, ignorando
+ * mayusculas y acentos.
+ */
+fun matchesQuery(name: String?, barcode: String?, query: String?): Boolean {
+    val q = query?.trim() ?: return false
+    if (q.isEmpty()) return false
+    if (!barcode.isNullOrEmpty() && barcode == q) return true
+    return containsNormalized(name, q)
+}

@@ -57,11 +57,38 @@ interface ProductoDao {
     @Query("UPDATE products SET remotePhotoUrl = :remotePhotoUrl WHERE id = :localId")
     suspend fun updateRemotePhotoUrl(localId: Long, remotePhotoUrl: String)
 
-    @Query("SELECT * FROM products WHERE name LIKE '%' || :query || '%'")
+    companion object {
+        /**
+         * Busqueda por nombre o codigo de barras (#12).
+         *
+         * Son dos consultas unidas con UNION: la de nombre es un `LIKE` (no puede
+         * usar indice) y la de barcode tiene que llevar los terminos del indice
+         * parcial `index_products_barcode` (`barcode IS NOT NULL AND barcode != ''`):
+         * SQLite solo usa un indice parcial si el WHERE de la consulta incluye la
+         * condicion del indice. Con un solo `OR` el planner no puede elegir indice
+         * y hace full scan.
+         */
+        const val SEARCH_BY_NAME_OR_BARCODE = """
+            SELECT * FROM products WHERE name LIKE '%' || :query || '%'
+            UNION
+            SELECT * FROM products WHERE barcode = :query AND barcode IS NOT NULL AND barcode != ''
+            ORDER BY name ASC
+        """
+
+        /** Igual que [SEARCH_BY_NAME_OR_BARCODE] pero con tope de resultados. */
+        const val SEARCH_BY_NAME_OR_BARCODE_LIMITED = """
+            SELECT * FROM products WHERE name LIKE '%' || :query || '%'
+            UNION
+            SELECT * FROM products WHERE barcode = :query AND barcode IS NOT NULL AND barcode != ''
+            ORDER BY name ASC LIMIT 8
+        """
+    }
+
+    @Query(SEARCH_BY_NAME_OR_BARCODE)
     fun searchProducts(query: String): Flow<List<Producto>>
 
-    /** Versión suspend (una sola emisión) para usar dentro de flow builders y coroutines. */
-    @Query("SELECT * FROM products WHERE name LIKE '%' || :query || '%' ORDER BY name ASC LIMIT 8")
+    /** Version suspend (una sola emision) para usar dentro de flow builders y coroutines. */
+    @Query(SEARCH_BY_NAME_OR_BARCODE_LIMITED)
     suspend fun searchProductsOnce(query: String): List<Producto>
 
     /**
