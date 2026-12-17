@@ -371,7 +371,7 @@ Leche La Serenísima, 7790310802019, 1 litro, Coto Plaza, "Av. Corrientes 123", 
 Verifica que Firebase y Cloudinary estén correctamente configurados, mostrando cada chequeo con estado ✅ / ❌:
 - Conexión a Firestore
 - Autenticación anónima Firebase
-- Configuración de Cloudinary (cloud name y upload preset)
+- Configuración de Cloudinary (sin mostrar el cloud name ni el nombre del preset)
 
 <!-- Captura: 08_settings.png -->
 > 📸 *Captura de pantalla: pantalla de ajustes*
@@ -422,6 +422,14 @@ CLOUDINARY_UPLOAD_PRESET=tu_upload_preset_unsigned
 ```
 
 > ℹ️ `local.properties` **nunca se sube al repositorio** (está en `.gitignore`). Mantén tus credenciales seguras.
+
+> ⚠️ **El upload preset tiene que estar restringido.** La subida es *unsigned*
+> y el nombre del preset va dentro del APK, así que cualquiera que tenga la app
+> puede subir a la cuenta de Cloudinary. El preset es la única barrera real:
+> en una subida unsigned Cloudinary ignora en silencio los parámetros que no
+> estén permitidos, así que el formato, la carpeta y el `public_id` se
+> restringen **en la consola de Cloudinary**, no desde la app.
+> La configuración exacta está en [`docs/cloudinary-preset.md`](docs/cloudinary-preset.md).
 
 **4. Compilar y ejecutar**
 
