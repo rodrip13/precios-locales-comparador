@@ -14,7 +14,7 @@ import com.rodrip.precioslocales.comparador.data.local.entity.RegistroPrecio
 @Database(
     entities = [LocalComercial::class, Producto::class, RegistroPrecio::class],
     version = 3,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun localComercialDao(): LocalComercialDao

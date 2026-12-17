@@ -53,6 +53,12 @@ android {
     }
 }
 
+// Room: exporta el schema a app/schemas/ para que los tests de migración
+// (MigrationTestHelper) tengan un schema de referencia versionado.
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)
