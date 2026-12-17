@@ -19,9 +19,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.rodrip.precioslocales.comparador.data.local.entity.Producto
+import com.rodrip.precioslocales.comparador.data.local.entity.RegistroPrecio
 import com.rodrip.precioslocales.comparador.data.local.entity.displayImageUrl
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import com.rodrip.precioslocales.comparador.data.local.model.ProductWithPrice
+import com.rodrip.precioslocales.comparador.data.local.model.StoreWithPrice
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -37,10 +41,79 @@ fun ProductListScreen(
     val productsWithPrices by viewModel.getProductsWithPricesByStore(storeId).collectAsState()
     var storeName by remember { mutableStateOf("") }
 
+    // Producto pendiente de borrar: el borrado pide confirmación (issue #7).
+    var pendingDelete by remember { mutableStateOf<Producto?>(null) }
+
+    // Historial del producto en ESTE local y locales donde todavía tiene precio.
+    val deleteHistoryFlow: Flow<List<RegistroPrecio>?> = remember(pendingDelete?.id) {
+        pendingDelete?.let { viewModel.getPriceHistory(it.id, storeId) } ?: emptyFlow()
+    }
+    val deleteHistory by deleteHistoryFlow.collectAsState(initial = null)
+
+    val deleteStoresFlow: Flow<List<StoreWithPrice>?> = remember(pendingDelete?.id) {
+        pendingDelete?.let { viewModel.getStoresWithPricesForProduct(it.id) } ?: emptyFlow()
+    }
+    val deleteStores by deleteStoresFlow.collectAsState(initial = null)
+
     LaunchedEffect(storeId) {
         viewModel.getStoreById(storeId)?.let {
             storeName = it.name
         }
+    }
+
+    // ── Confirmación de borrado ───────────────────────────────────────────────
+    pendingDelete?.let { product ->
+        val history = deleteHistory
+        val otrosLocales = deleteStores?.count { it.store.id != storeId }
+        // Mientras no sepamos cuántos registros hay, no se puede confirmar:
+        // borrando con los datos a medias, el CASCADE se llevaría los precios
+        // de los otros locales sin avisar.
+        val listoParaBorrar = history != null && otrosLocales != null
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Borrar producto") },
+            text = {
+                Column {
+                    Text("¿Borrar \"${product.name}\" de $storeName?")
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        when {
+                            history == null -> "Contando los precios registrados..."
+                            history.isEmpty() -> "Este producto no tiene precios registrados en este local."
+                            history.size == 1 -> "Se borra 1 registro de precio de este local."
+                            else -> "Se borran ${history.size} registros de precio de este local."
+                        }
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        when {
+                            otrosLocales == null -> ""
+                            otrosLocales > 0 -> "El producto se mantiene en los $otrosLocales ${if (otrosLocales == 1) "local" else "locales"} donde todavía tiene precio."
+                            else -> "El producto se borra por completo: no tiene precios en ningún otro local."
+                        }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val registros = history ?: emptyList()
+                        // 1. Se borran solo los registros de precio de este local.
+                        registros.forEach { viewModel.deletePriceRecord(it) }
+                        // 2. El producto solo se borra si no le quedan precios en ningún local
+                        //    (si le quedaran, borrarlo se llevaría sus precios en cascada).
+                        if (otrosLocales == 0) {
+                            viewModel.deleteProduct(product)
+                        }
+                        pendingDelete = null
+                    },
+                    enabled = listoParaBorrar
+                ) { Text("Borrar") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) { Text("Cancelar") }
+            }
+        )
     }
 
     Scaffold(
@@ -99,7 +172,7 @@ fun ProductListScreen(
                         price = item.price,
                         onClick = { onProductClick(item.product.id) },
                         onEdit = { onEditProduct(item.product.id) },
-                        onDelete = { viewModel.deleteProduct(item.product) }
+                        onDelete = { pendingDelete = item.product }
                     )
                 }
             }

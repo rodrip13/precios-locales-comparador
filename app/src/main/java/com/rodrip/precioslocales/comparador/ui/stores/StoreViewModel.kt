@@ -3,6 +3,7 @@ package com.rodrip.precioslocales.comparador.ui.stores
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rodrip.precioslocales.comparador.data.local.entity.LocalComercial
+import com.rodrip.precioslocales.comparador.data.local.model.ProductWithPrice
 import com.rodrip.precioslocales.comparador.data.model.UruguayGeo
 import com.rodrip.precioslocales.comparador.data.repository.MainRepository
 import kotlinx.coroutines.flow.Flow
@@ -116,4 +117,13 @@ class StoreViewModel(private val repository: MainRepository) : ViewModel() {
     suspend fun getStoreById(id: Long): LocalComercial? = repository.getStoreById(id)
     fun searchStores(query: String): Flow<List<LocalComercial>> = repository.searchStores(query)
     fun deleteStore(store: LocalComercial) { viewModelScope.launch { repository.deleteStore(store) } }
+
+    /**
+     * Productos con precio en el local. Se usa para confirmar el borrado antes
+     * de que el CASCADE se lleve los registros de precio de ese local.
+     * null mientras la consulta todavía no devolvió nada.
+     */
+    fun getProductsWithPricesByStore(storeId: Long): StateFlow<List<ProductWithPrice>?> =
+        repository.getProductsWithPricesByStore(storeId)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 }
