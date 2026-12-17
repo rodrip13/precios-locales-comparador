@@ -43,6 +43,9 @@ Thumbs.db
 *.keystore
 *.key
 
+# Datos de firma del release (plantilla versionada: keystore.properties.example)
+keystore.properties
+
 # Archivos de propiedades con datos sensibles
 **/local.properties
 **/gradle.properties.local
