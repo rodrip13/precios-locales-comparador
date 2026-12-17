@@ -1,6 +1,7 @@
 package com.rodrip.precioslocales.comparador.data.local.model
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -73,5 +74,35 @@ class CsvExportRowTest {
         )
 
         assertEquals("Leche,,1 L,Almacen,Av. Italia 1234,89.9,", row.toCsvLine(dateFormat).removeSuffix(dateFormat.format(Date(0))))
+    }
+
+    @Test
+    fun exportaElTextoOriginalConAcentosYElPrecioConPunto() {
+        val original = Locale.getDefault()
+        try {
+            // Locale con coma decimal: el precio tiene que salir igual, con punto.
+            Locale.setDefault(Locale.GERMANY)
+
+            val row = CsvExportRow(
+                productName = "Limón en lata",
+                barcode = "123456",
+                weightQuantity = "1 L",
+                storeName = "Almacén El León",
+                storeAddress = "Av. Italia 1234",
+                price = 89.9,
+                timestamp = 0L
+            )
+
+            val line = row.toCsvLine(SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()))
+
+            // El texto sale tal cual lo tenía el usuario: sin normalizar,
+            // sin quitar acentos.
+            assertTrue(line.contains("Limón en lata"))
+            assertTrue(line.contains("Almacén El León"))
+            // El precio siempre con punto decimal, sea cual sea el locale.
+            assertTrue(line.contains(",89.9,"))
+        } finally {
+            Locale.setDefault(original)
+        }
     }
 }
