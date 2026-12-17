@@ -200,19 +200,28 @@ class MainRepository(
     suspend fun updateProduct(product: Producto) = productDao.updateProduct(withLocalPhoto(product))
 
     /**
-     * Si el producto tiene una URL de foto en vez de un archivo local, la baja
-     * al dispositivo antes de guardarlo.
+     * Si el producto no tiene foto local, pero sí una foto remota, la baja al
+     * dispositivo antes de guardarlo.
      *
      * Es el caso de un producto elegido del autocompletado: la sugerencia
      * muestra la URL remota (sin descargar nada) y la imagen se baja recién
-     * cuando el usuario guarda el producto. Así el resto de las sugerencias
-     * no dejan archivos huérfanos en el almacenamiento.
+     * cuando el usuario guarda el producto. Así el resto de las sugerencias no
+     * dejan archivos huérfanos en el almacenamiento, y el producto guardado
+     * queda con su foto en disco, que es lo que necesita el push a la nube
+     * (sin foto local el push se rechaza).
      */
     private suspend fun withLocalPhoto(product: Producto): Producto {
-        val photoUri = product.photoUri ?: return product
-        if (!photoUri.startsWith("http://") && !photoUri.startsWith("https://")) return product
-        val localUri = ImageCompressor.downloadAndSave(context, photoUri) ?: return product
-        return product.copy(photoUri = localUri)
+        val photoUri = product.photoUri
+        if (photoUri != null) {
+            // Ya tiene foto local. Solo se normaliza el caso de que sea una URL.
+            if (!photoUri.startsWith("http://") && !photoUri.startsWith("https://")) return product
+            val local = ImageCompressor.downloadAndSave(context, photoUri) ?: return product
+            return product.copy(photoUri = local)
+        }
+
+        val remotePhotoUrl = product.remotePhotoUrl ?: return product
+        val local = ImageCompressor.downloadAndSave(context, remotePhotoUrl) ?: return product
+        return product.copy(photoUri = local)
     }
     suspend fun deleteProduct(product: Producto) = productDao.deleteProduct(product)
 
