@@ -6,12 +6,10 @@ import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -19,7 +17,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -27,11 +24,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.unit.dp
 import com.rodrip.precioslocales.comparador.R
 import com.rodrip.precioslocales.comparador.ui.main.MainScreen
 import com.rodrip.precioslocales.comparador.ui.stores.StoreViewModel
@@ -98,8 +92,6 @@ private fun PremiumIntroOverlay(onFinished: () -> Unit) {
 		val edgeChaos = remember { Animatable(0f) }
 		val impactRing = remember { Animatable(0f) }
 		val paintZoom = remember { Animatable(1f) }
-		val iconAlpha = remember { Animatable(0f) }
-		val iconScale = remember { Animatable(3.1f) }
 		val overlayAlpha = remember { Animatable(1f) }
 
 		val backgroundPrimary = colorResource(R.color.splash_background)
@@ -137,18 +129,6 @@ private fun PremiumIntroOverlay(onFinished: () -> Unit) {
 				animationSpec = tween(durationMillis = 900, easing = FastOutSlowInEasing)
 			)
 
-			launch {
-				iconAlpha.animateTo(
-					targetValue = 1f,
-					animationSpec = tween(durationMillis = 360, delayMillis = 180, easing = LinearOutSlowInEasing)
-				)
-			}
-			launch {
-				iconScale.animateTo(
-					targetValue = 1f,
-					animationSpec = tween(durationMillis = 640, delayMillis = 120, easing = FastOutSlowInEasing)
-				)
-			}
 
 			paintZoom.animateTo(
 				targetValue = 3.35f,
@@ -259,20 +239,6 @@ private fun PremiumIntroOverlay(onFinished: () -> Unit) {
 					)
 				}
 			}
-
-			Image(
-				painter = painterResource(id = R.mipmap.ic_launcher_cpr_foreground),
-				contentDescription = null,
-				modifier = Modifier
-					.align(Alignment.Center)
-					.size(106.dp)
-					.graphicsLayer {
-						alpha = iconAlpha.value
-						scaleX = iconScale.value
-						scaleY = iconScale.value
-					},
-				contentScale = ContentScale.Fit
-			)
 		}
 	}
 }

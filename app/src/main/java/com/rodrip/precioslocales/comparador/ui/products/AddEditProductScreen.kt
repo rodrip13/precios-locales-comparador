@@ -35,6 +35,7 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmentation
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions
 import com.rodrip.precioslocales.comparador.ui.components.BarcodeScannerView
+import com.rodrip.precioslocales.comparador.data.local.entity.displayImageUrl
 import java.io.File
 import java.util.*
 
@@ -110,7 +111,7 @@ fun AddEditProductScreen(
         scannedProductState.product?.let { product ->
             name = product.name
             weightQuantity = product.weightQuantity
-            photoUri = product.photoUri ?: product.remotePhotoUrl
+            photoUri = product.displayImageUrl
             viewModel.clearScannedProduct()
         }
     }
@@ -121,7 +122,7 @@ fun AddEditProductScreen(
             name = product.name
             barcode = product.barcode ?: barcode  // conserva barcode local si ya había uno
             weightQuantity = product.weightQuantity
-            photoUri = product.photoUri ?: product.remotePhotoUrl
+            photoUri = product.displayImageUrl
             suggestionLoadedFromRemote = product.remoteId != null
             suggestionRemoteId = product.remoteId
             suggestionRemotePhotoUrl = product.remotePhotoUrl
@@ -407,7 +408,7 @@ fun AddEditProductScreen(
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     // Miniatura del producto
-                                    val imageModel = product.photoUri ?: product.remotePhotoUrl
+                                    val imageModel = product.displayImageUrl
                                     if (imageModel != null) {
                                         AsyncImage(
                                             model = imageModel,

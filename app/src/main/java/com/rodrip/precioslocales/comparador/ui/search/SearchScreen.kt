@@ -18,9 +18,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import coil.compose.AsyncImage
 import com.rodrip.precioslocales.comparador.data.local.entity.LocalComercial
 import com.rodrip.precioslocales.comparador.data.local.entity.Producto
+import com.rodrip.precioslocales.comparador.data.local.entity.displayImageUrl
 import com.rodrip.precioslocales.comparador.ui.products.ProductViewModel
 import com.rodrip.precioslocales.comparador.ui.stores.StoreViewModel
 import kotlinx.coroutines.flow.collectLatest
@@ -100,7 +102,7 @@ fun SearchScreen(
                             title = product.name,
                             subtitle = product.barcode ?: product.weightQuantity,
                             icon = Icons.Rounded.Inventory2,
-                            imageUrl = product.photoUri,
+                            imageUrl = product.displayImageUrl,
                             onClick = { onProductClick(product.id) }
                         )
                     }
@@ -146,7 +148,9 @@ fun SearchItem(
                     model = imageUrl,
                     contentDescription = null,
                     modifier = Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)),
-                    contentScale = ContentScale.Crop
+                    contentScale = ContentScale.Crop,
+                    placeholder = rememberVectorPainter(image = icon),
+                    error = rememberVectorPainter(image = icon)
                 )
             } else {
                 Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(40.dp))

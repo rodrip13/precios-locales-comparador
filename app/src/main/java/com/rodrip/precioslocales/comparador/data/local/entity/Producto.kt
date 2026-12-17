@@ -14,3 +14,10 @@ data class Producto(
     val remoteId: String? = null,
     val remotePhotoUrl: String? = null
 )
+
+/**
+ * Retorna la mejor URL de imagen disponible: primero la local, luego la remota (Cloudinary).
+ * Propiedad de extensión para no afectar el esquema de Room.
+ */
+val Producto.displayImageUrl: String?
+    get() = photoUri ?: remotePhotoUrl

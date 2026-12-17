@@ -18,6 +18,10 @@ interface ProductoDao {
     @Query("SELECT * FROM products WHERE id = :id")
     suspend fun getProductById(id: Long): Producto?
 
+    /** Versión Flow: emite cada vez que el producto cambia en la base de datos. */
+    @Query("SELECT * FROM products WHERE id = :id")
+    fun getProductByIdFlow(id: Long): Flow<Producto?>
+
     @Query("SELECT * FROM products WHERE barcode = :barcode")
     suspend fun getProductByBarcode(barcode: String): Producto?
 
