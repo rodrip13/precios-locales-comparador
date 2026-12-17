@@ -441,6 +441,44 @@ CLOUDINARY_UPLOAD_PRESET=tu_upload_preset_unsigned
 ./gradlew installDebug
 ```
 
+### Build de release
+
+El release va con **minify y shrinkResources activados** (R8). Para que el APK
+no quede sin firmar, hay que tener el keystore configurado:
+
+```bash
+cp keystore.properties.example keystore.properties
+# editar keystore.properties con los datos de TU keystore
+./gradlew assembleRelease
+```
+
+`keystore.properties` está en `.gitignore` y nunca se sube. **Si el archivo no
+existe, el release se genera sin firmar** en vez de fallar: el build no se
+rompe en una máquina sin el keystore, pero el APK tampoco se puede publicar
+tal cual.
+
+> ℹ️ El release **no usa ML Kit Subject Segmentation**: la biblioteca está en
+> beta y queda detrás del flag `BuildConfig.ENABLE_SUBJECT_SEGMENTATION`
+> (`true` en debug, `false` en release). En release las fotos se guardan sin
+> recorte automático.
+
+> ⚠️ Con minify activado se verificó que el release **compila** y que la suite
+> de tests pasa, pero el **arranque en un dispositivo con el APK de release no
+> se pudo verificar** sin un release firmado. Conviene probarlo en un equipo
+> real antes de publicar.
+
+### Backup de datos
+
+`android:allowBackup="false"` está **a propósito**: la app guarda precios,
+coordenadas de locales y fotos, y nada de eso tiene que irse al backup de
+Google ni a una transferencia de dispositivo a dispositivo. Por eso las reglas
+de backup excluyen todos los dominios en los dos caminos
+(`app/src/main/res/xml/backup_rules.xml` y `data_extraction_rules.xml`).
+
+Si en algún momento se quiere preservar el backup de las preferencias (que no
+son sensibles), hay que volver a `allowBackup="true"` y dejar las reglas
+acotadas a ese dominio.
+
 ### Reglas de Firestore sugeridas
 
 ```javascript

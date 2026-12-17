@@ -29,15 +29,54 @@ android {
             "\"${localProps.getProperty("CLOUDINARY_CLOUD_NAME", "YOUR_CLOUD_NAME")}\"")
         buildConfigField("String", "CLOUDINARY_UPLOAD_PRESET",
             "\"${localProps.getProperty("CLOUDINARY_UPLOAD_PRESET", "YOUR_UPLOAD_PRESET")}\"")
+        // ML Kit Subject Segmentation está en beta. En release no se usa: el
+        // flag se chequea antes de invocar el modelo (ver AddEditProductScreen).
+        buildConfigField("boolean", "ENABLE_SUBJECT_SEGMENTATION", "false")
+    }
+
+    // ── Firma de release ──────────────────────────────────────────────────────
+    // El keystore es de Rodrigo y no va al repo. Si no existe
+    // `keystore.properties` (raíz del repo), el release sale SIN FIRMAR en vez
+    // de fallar. Ver keystore.properties.example.
+    val keystorePropertiesFile = rootProject.file("keystore.properties")
+    val keystoreProperties = Properties().apply {
+        if (keystorePropertiesFile.exists()) {
+            keystorePropertiesFile.inputStream().use { load(it) }
+        }
+    }
+    // Solo se firma si el keystore está completo: si falta un campo, el
+    // release sale sin firmar en vez de romper la configuración del build.
+    val hasReleaseKeystore = keystorePropertiesFile.exists() &&
+        listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+            .all { !keystoreProperties.getProperty(it).isNullOrBlank() }
+
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            create("release") {
+                storeFile = rootProject.file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
+        debug {
+            // En debug sí se usa el recorte automático de sujeto.
+            buildConfigField("boolean", "ENABLE_SUBJECT_SEGMENTATION", "true")
+        }
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            buildConfigField("boolean", "ENABLE_SUBJECT_SEGMENTATION", "false")
+            if (hasReleaseKeystore) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
     compileOptions {

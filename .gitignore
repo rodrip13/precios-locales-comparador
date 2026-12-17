@@ -28,6 +28,9 @@ gradle/gradle-daemon-jvm.properties
 app/build
 build
 
+# Sesiones y errores del compilador de Kotlin: basura de build, nunca al repo
+.kotlin/
+
 # Archivos del sistema
 .DS_Store
 *.DS_Store
@@ -42,6 +45,9 @@ Thumbs.db
 *.jks
 *.keystore
 *.key
+
+# Datos de firma del release (plantilla versionada: keystore.properties.example)
+keystore.properties
 
 # Archivos de propiedades con datos sensibles
 **/local.properties

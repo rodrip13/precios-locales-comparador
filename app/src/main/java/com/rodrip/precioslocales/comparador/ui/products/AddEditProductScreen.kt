@@ -35,6 +35,7 @@ import coil.compose.AsyncImage
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmentation
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions
+import com.rodrip.precioslocales.comparador.BuildConfig
 import com.rodrip.precioslocales.comparador.ui.components.BarcodeScannerView
 import com.rodrip.precioslocales.comparador.data.local.entity.displayImageUrl
 import com.rodrip.precioslocales.comparador.data.util.ImageCompressor
@@ -98,17 +99,24 @@ fun AddEditProductScreen(
     // Flag para saber si los datos fueron cargados desde una sugerencia remota
     var suggestionLoadedFromRemote by rememberSaveable { mutableStateOf(false) }
 
+    // ML Kit Subject Segmentation está en beta: en release no se usa (el flag
+    // BuildConfig.ENABLE_SUBJECT_SEGMENTATION viene en false). En debug se
+    // recortan automáticamente las fotos de producto.
     val segmenter = remember {
-        val options = SubjectSegmenterOptions.Builder()
-            .enableForegroundBitmap()
-            .build()
-        SubjectSegmentation.getClient(options)
+        if (!BuildConfig.ENABLE_SUBJECT_SEGMENTATION) {
+            null
+        } else {
+            val options = SubjectSegmenterOptions.Builder()
+                .enableForegroundBitmap()
+                .build()
+            SubjectSegmentation.getClient(options)
+        }
     }
 
     // Cerramos el segmentador cuando se destruye el componente
     DisposableEffect(Unit) {
         onDispose {
-            segmenter.close()
+            segmenter?.close()
         }
     }
 
@@ -181,6 +189,24 @@ fun AddEditProductScreen(
     }
 
     fun processSubjectSegmentation(sourceUri: Uri) {
+        // Sin segmentación (release, donde la beta está desactivada): no se
+        // recorta, pero la foto igual se copia a filesDir. Así el release no
+        // queda atado a un URI temporal de la galería o de la cámara, que es
+        // la misma garantía que da ImageCompressor.copyOriginal cuando la
+        // segmentación falla.
+        val client = segmenter
+        if (client == null) {
+            // Feedback inmediato: se ve la foto original mientras se copia.
+            photoUri = sourceUri.toString()
+            scope.launch {
+                val savedPath = ImageCompressor.copyOriginal(context, sourceUri)
+                if (savedPath != null) {
+                    photoUri = savedPath
+                }
+            }
+            return
+        }
+
         // Feedback visual inmediato: mostramos la foto original mientras la IA trabaja
         photoUri = sourceUri.toString()
         isProcessingImage = true
@@ -191,7 +217,7 @@ fun AddEditProductScreen(
             val savedPath = withContext(Dispatchers.IO) {
                 try {
                     val image = InputImage.fromFilePath(context, sourceUri)
-                    val result = segmenter.process(image).await()
+                    val result = client.process(image).await()
                     val foregroundBitmap = result.foregroundBitmap
                     if (foregroundBitmap != null) {
                         ImageCompressor.saveBitmap(context, foregroundBitmap)
