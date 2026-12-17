@@ -1,4 +1,4 @@
-﻿package com.rodrip.precioslocales.comparador.data.local
+package com.rodrip.precioslocales.comparador.data.local
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
