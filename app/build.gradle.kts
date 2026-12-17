@@ -94,7 +94,6 @@ dependencies {
     // Cloudinary image upload
     implementation(libs.cloudinary.android)
     implementation(libs.okhttp)
-    implementation(libs.androidx.ui)
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
