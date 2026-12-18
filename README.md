@@ -462,10 +462,16 @@ tal cual.
 > (`true` en debug, `false` en release). En release las fotos se guardan sin
 > recorte automático.
 
-> ⚠️ Con minify activado se verificó que el release **compila** y que la suite
-> de tests pasa, pero el **arranque en un dispositivo con el APK de release no
-> se pudo verificar** sin un release firmado. Conviene probarlo en un equipo
-> real antes de publicar.
+> ✅ Con minify activado se verificó que el release **compila**, que la suite
+> de tests pasa y que **arranca y funciona en un dispositivo real**: el APK de
+> release minificado se instaló en un Redmi Note 8 Pro (Android 11), arrancó
+> sin crashes y el diagnóstico de Ajustes dio verde en los cuatro chequeos
+> (Cloudinary, Firebase Auth, Firestore y el endpoint de Cloudinary).
+>
+> ⚠️ Lo que falta es probarlo con el **keystore de producción**: esa
+> verificación se hizo con la clave de debug, así que el APK firmado con tu
+> keystore todavía no se probó en un equipo. Conviene hacerlo antes de
+> publicar.
 
 ### Backup de datos
 
