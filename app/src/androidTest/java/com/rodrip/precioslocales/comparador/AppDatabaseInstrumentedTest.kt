@@ -49,14 +49,17 @@ class AppDatabaseInstrumentedTest {
                 address = "Av. Siempreviva 742",
                 hours = "9-18",
                 latitude = -34.6037,
-                longitude = -58.3816
+                longitude = -58.3816,
+                department = "Buenos Aires",
+                localidad = "Palermo"
             )
         )
         val productId = db.productoDao().insertProduct(
             Producto(
                 barcode = "7791234567890",
                 name = "Leche",
-                weightQuantity = "1 L"
+                weightQuantity = "1 L",
+                photoUri = null
             )
         )
         db.registroPrecioDao().insertPriceRecord(
@@ -80,14 +83,17 @@ class AppDatabaseInstrumentedTest {
                 address = "Av. Siempreviva 742",
                 hours = "9-18",
                 latitude = -34.6037,
-                longitude = -58.3816
+                longitude = -58.3816,
+                department = "Buenos Aires",
+                localidad = "Palermo"
             )
         )
         val productId = db.productoDao().insertProduct(
             Producto(
                 barcode = "7791234567890",
                 name = "Leche",
-                weightQuantity = "1 L"
+                weightQuantity = "1 L",
+                photoUri = null
             )
         )
         db.registroPrecioDao().insertPriceRecord(
