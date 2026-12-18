@@ -2,6 +2,7 @@ package com.rodrip.precioslocales.comparador.data.remote
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.ktx.firestore
 import com.google.firebase.ktx.Firebase
@@ -46,6 +47,8 @@ interface RemoteProductSource {
 class RemoteProductDataSource(private val context: Context) : RemoteProductSource {
 
     companion object {
+        private const val TAG = "RemoteProductDataSource"
+
         /**
          * Cantidad de documentos que trae cada página del pull. Paginar evita
          * una consulta gigante (y que se corte) cuando el catálogo tiene
@@ -151,10 +154,15 @@ class RemoteProductDataSource(private val context: Context) : RemoteProductSourc
                 // Si ya existe pero no tiene foto en la nube, y nosotros sí tenemos localmente,
                 // aprovechamos para subirla.
                 if (dto.photoUrl == null) {
-                    val newPhotoUrl = uploadLocalPhoto(product)
-                    if (newPhotoUrl != null) {
-                        doc.reference.update("photoUrl", newPhotoUrl).await()
-                        return PushResult.Uploaded(doc.id, newPhotoUrl)
+                    when (val upload = uploadLocalPhoto(product)) {
+                        is CloudinaryUploader.Result.Success -> {
+                            doc.reference.update("photoUrl", upload.url).await()
+                            return PushResult.Uploaded(doc.id, upload.url)
+                        }
+                        // La foto no se pudo subir: se deja el motivo registrado
+                        // y se sigue como si el producto ya existiera (#11).
+                        is CloudinaryUploader.Result.Failure ->
+                            Log.e(TAG, "No se pudo subir la foto de ${product.name}: ${upload.message}")
                     }
                 }
 
@@ -162,7 +170,13 @@ class RemoteProductDataSource(private val context: Context) : RemoteProductSourc
             }
 
             // 2. Subir imagen a Cloudinary
-            val remotePhotoUrl = uploadLocalPhoto(product) ?: return PushResult.Error("Error al subir la imagen")
+            val remotePhotoUrl = when (val upload = uploadLocalPhoto(product)) {
+                is CloudinaryUploader.Result.Success -> upload.url
+                // El motivo (código de Cloudinary y descripción) llega desde el
+                // uploader: la subida ya no aborta "en silencio" (#11).
+                is CloudinaryUploader.Result.Failure ->
+                    return PushResult.Error("Error al subir la imagen: ${upload.message}")
+            }
 
             // 3. Escribir documento en Firestore con id determinístico: dos
             // empujes del mismo barcode apuntan al mismo documento, así un
@@ -203,29 +217,55 @@ class RemoteProductDataSource(private val context: Context) : RemoteProductSourc
             val existingPhoto = snapshot.getString("photoUrl")
             if (existingPhoto != null) return existingPhoto
 
-            val remotePhotoUrl = uploadLocalPhoto(product)
-            if (remotePhotoUrl != null) {
-                collection.document(remoteId).update("photoUrl", remotePhotoUrl).await()
-                remotePhotoUrl
-            } else null
+            when (val upload = uploadLocalPhoto(product)) {
+                is CloudinaryUploader.Result.Success -> {
+                    collection.document(remoteId).update("photoUrl", upload.url).await()
+                    upload.url
+                }
+                // El motivo queda registrado: la foto faltante no se pierde en
+                // silencio (#11).
+                is CloudinaryUploader.Result.Failure -> {
+                    Log.e(TAG, "No se pudo subir la foto de ${product.name}: ${upload.message}")
+                    null
+                }
+            }
         } catch (e: Exception) {
             e.printStackTrace()
             null
         }
     }
 
-    private suspend fun uploadLocalPhoto(product: Producto): String? = withContext(Dispatchers.IO) {
-        val uriStr = product.photoUri ?: return@withContext null
-        val compressed = ImageCompressor.compress(context, Uri.parse(uriStr))
-        compressed?.let {
-            // Carpeta canónica: el mismo producto no debe aparecer en dos
-            // carpetas distintas por tener espacios en el barcode.
-            val folderBarcode = product.barcode?.trim().orEmpty()
-            val url = CloudinaryUploader.upload(it, folder = "products/$folderBarcode")
-            it.delete() // limpiar archivo temporal
-            url
+    /**
+     * Comprime la foto local del producto y la sube a Cloudinary.
+     *
+     * Devuelve el resultado de la subida (con el motivo si falló): el archivo
+     * temporal se borra siempre.
+     */
+    private suspend fun uploadLocalPhoto(product: Producto): CloudinaryUploader.Result =
+        withContext(Dispatchers.IO) {
+            val uriStr = product.photoUri
+                ?: return@withContext CloudinaryUploader.Result.Failure(
+                    message = "el producto no tiene foto local",
+                    code = null,
+                    transient = false,
+                    attempts = 0
+                )
+            val compressed = ImageCompressor.compress(context, Uri.parse(uriStr))
+                ?: return@withContext CloudinaryUploader.Result.Failure(
+                    message = "no se pudo comprimir la imagen local",
+                    code = null,
+                    transient = false,
+                    attempts = 0
+                )
+            try {
+                // Carpeta canónica: el mismo producto no debe aparecer en dos
+                // carpetas distintas por tener espacios en el barcode.
+                val folderBarcode = product.barcode?.trim().orEmpty()
+                CloudinaryUploader.upload(compressed, folder = "products/$folderBarcode")
+            } finally {
+                compressed.delete() // limpiar archivo temporal
+            }
         }
-    }
 
     // ─── PULL: trae novedades desde la última sync ────────────────────────────
 
