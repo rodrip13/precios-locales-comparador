@@ -134,6 +134,7 @@
     <string name="error_product_barcode_exists">El código de barras %1$s ya lo tiene el producto \"%2$s\"</string>
     <string name="error_product_barcode_foreign">Ese código de barras ya pertenece a otro producto</string>
     <string name="error_product_save_failed">No se pudo guardar el producto</string>
+    <string name="error_photo_copy_failed">No se pudo copiar la foto, se guardará sin imagen</string>
     <string name="error_unknown">Error desconocido</string>
 
     <!-- ═══ Búsqueda ═══════════════════════════════════════════════════════ -->

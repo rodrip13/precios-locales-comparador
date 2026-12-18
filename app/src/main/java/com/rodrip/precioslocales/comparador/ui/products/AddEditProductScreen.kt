@@ -74,8 +74,12 @@ fun AddEditProductScreen(
     // El usuario editó el precio a mano: no se sobreescribe al cambiar de local.
     var priceTouched by rememberSaveable { mutableStateOf(false) }
     
-    // photoUri guarda SOLO rutas locales de imagen: nunca una URL de la nube.
+    // photoUri guarda SOLO rutas locales de imagen: nunca una URL de la nube
+    // ni un `content://` de galería. Es lo que se persiste.
     var photoUri by rememberSaveable { mutableStateOf<String?>(null) }
+    // Lo que se ve mientras la foto se procesa. Es SOLO preview: el
+    // `content://` de la galería puede quedar a la vista, pero nunca se guarda.
+    var previewUri by rememberSaveable { mutableStateOf<String?>(null) }
     var tempPhotoUri by rememberSaveable { mutableStateOf<String?>(null) }
     // Foto en la nube (Cloudinary): se usa solo si no hay foto local.
     var remotePhotoUrl by rememberSaveable { mutableStateOf<String?>(null) }
@@ -97,8 +101,9 @@ fun AddEditProductScreen(
     val nameSuggestionsOffline by viewModel.nameSuggestionsOffline.collectAsStateWithLifecycle()
     val selectedNameSuggestion by viewModel.selectedNameSuggestion.collectAsStateWithLifecycle()
 
-    // Misma prioridad que Producto.displayImageUrl: primero la foto local, si no la remota.
-    val displayPhoto: String? = photoUri ?: remotePhotoUrl
+    // Prioridad de la foto que se muestra: la que se está procesando, si no la
+    // local, si no la remota (misma prioridad que Producto.displayImageUrl).
+    val displayPhoto: String? = previewUri ?: photoUri ?: remotePhotoUrl
 
     // Estado del dropdown de autocompletado por nombre
     var showNameSuggestions by rememberSaveable { mutableStateOf(false) }
@@ -194,6 +199,10 @@ fun AddEditProductScreen(
         }
     }
 
+    // El texto del snackbar se resuelve acá: dentro del onClick no se puede
+    // llamar a stringResource, porque el onClick no es un contexto composable.
+    val photoCopyFailedMessage = stringResource(R.string.error_photo_copy_failed)
+
     /**
      * Deja la foto lista para guardarse: la copia a `filesDir` y, solo en
      * debug, el recorte del sujeto.
@@ -204,24 +213,16 @@ fun AddEditProductScreen(
      * URI de la galería o al archivo temporal de la cámara, que son un permiso
      * revocable y un archivo que no sobrevive al reinicio. Por eso en release
      * no se recorta, pero la foto igual se copia.
+     *
+     * `previewUri` y `photoUri` están separados a propósito (#10): el
+     * `content://` de la galería se puede mostrar, pero nunca se persiste. Si
+     * la copia falla, `photoUri` conserva la foto anterior (si había) y se
+     * avisa al usuario: nunca queda un `content://` en la base.
      */
     fun processSubjectSegmentation(sourceUri: Uri) {
-        // Sin segmentación (release): se copia el original y listo.
-        val client = segmenter
-        if (client == null) {
-            // Feedback inmediato: se ve la foto original mientras se copia.
-            photoUri = sourceUri.toString()
-            scope.launch {
-                val savedPath = ImageCompressor.copyOriginal(context, sourceUri)
-                if (savedPath != null) {
-                    photoUri = savedPath
-                }
-            }
-            return
-        }
-
-        // Feedback visual inmediato: mostramos la foto original mientras la IA trabaja
-        photoUri = sourceUri.toString()
+        // Feedback inmediato: se ve la foto original mientras se procesa.
+        // Es solo preview: lo que se guarda sigue siendo `photoUri`.
+        previewUri = sourceUri.toString()
         isProcessingImage = true
 
         scope.launch {
@@ -229,22 +230,36 @@ fun AddEditProductScreen(
             // ahí es donde se trababa la pantalla.
             val savedPath = withContext(Dispatchers.IO) {
                 try {
-                    val image = InputImage.fromFilePath(context, sourceUri)
-                    val result = client.process(image).await()
-                    val foregroundBitmap = result.foregroundBitmap
-                    if (foregroundBitmap != null) {
-                        ImageCompressor.saveBitmap(context, foregroundBitmap)
+                    val client = segmenter
+                    if (client == null) {
+                        // Sin segmentación (release): se copia el original y listo.
+                        ImageCompressor.preparePhotoForSave(context, sourceUri)
                     } else {
-                        // Sin primer plano: guardamos el original, la foto no se pierde.
-                        ImageCompressor.copyOriginal(context, sourceUri)
+                        val image = InputImage.fromFilePath(context, sourceUri)
+                        val result = client.process(image).await()
+                        val foregroundBitmap = result.foregroundBitmap
+                        if (foregroundBitmap != null) {
+                            ImageCompressor.saveBitmap(context, foregroundBitmap)
+                        } else {
+                            // Sin primer plano: guardamos el original, la foto no se pierde.
+                            ImageCompressor.preparePhotoForSave(context, sourceUri)
+                        }
                     }
                 } catch (e: Exception) {
                     Log.w(TAG, "Falló la segmentación, se guarda el original: ${e.message}")
-                    ImageCompressor.copyOriginal(context, sourceUri)
+                    ImageCompressor.preparePhotoForSave(context, sourceUri)
                 }
             }
             if (savedPath != null) {
+                // La foto quedó en un archivo propio: eso es lo que se guarda.
                 photoUri = savedPath
+                previewUri = null
+            } else {
+                // No se pudo copiar la foto. `photoUri` NO puede quedar con el
+                // `content://` de la galería (no sobrevive al reinicio del
+                // proceso), así que se conserva la foto anterior y se avisa.
+                previewUri = null
+                scope.launch { snackbarHostState.showSnackbar(photoCopyFailedMessage) }
             }
             isProcessingImage = false
         }
