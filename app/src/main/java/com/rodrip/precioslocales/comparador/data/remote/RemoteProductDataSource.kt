@@ -13,10 +13,37 @@ import kotlinx.coroutines.withContext
 import java.security.MessageDigest
 
 /**
+ * Resultado de subir un producto al catálogo compartido.
+ */
+sealed class PushResult {
+    data class Uploaded(val remoteId: String, val remotePhotoUrl: String?) : PushResult()
+    data class AlreadyExists(val remoteId: String, val remotePhotoUrl: String?) : PushResult()
+    data class Error(val message: String) : PushResult()
+}
+
+/**
+ * Lo que la sincronización necesita del origen remoto.
+ *
+ * Es una interface mínima a propósito: [RemoteProductDataSource] la implementa
+ * y el `SyncManager` solo depende de esta, así se puede testear la sync con
+ * un fake en vez de con Firebase.
+ */
+interface RemoteProductSource {
+    /** Sube un producto al catálogo compartido. */
+    suspend fun pushProduct(product: Producto, uploaderUid: String): PushResult
+
+    /** Sube la foto de un producto que ya está en la nube pero sin foto. */
+    suspend fun uploadMissingPhoto(product: Producto): String?
+
+    /** Trae los productos publicados después de [since]. */
+    suspend fun pullProductsSince(since: Long): List<RemoteProductDto>
+}
+
+/**
  * Acceso a datos remotos: Firestore para el catálogo, Cloudinary para las imágenes.
  * Principio First-Local: solo se consulta cuando es necesario.
  */
-class RemoteProductDataSource(private val context: Context) {
+class RemoteProductDataSource(private val context: Context) : RemoteProductSource {
 
     companion object {
         /**
@@ -92,13 +119,7 @@ class RemoteProductDataSource(private val context: Context) {
 
     // ─── PUSH: sube producto nuevo con deduplicación ──────────────────────────
 
-    sealed class PushResult {
-        data class Uploaded(val remoteId: String, val remotePhotoUrl: String?) : PushResult()
-        data class AlreadyExists(val remoteId: String, val remotePhotoUrl: String?) : PushResult()
-        data class Error(val message: String) : PushResult()
-    }
-
-    suspend fun pushProduct(product: Producto, uploaderUid: String): PushResult {
+    override suspend fun pushProduct(product: Producto, uploaderUid: String): PushResult {
         if (product.barcode.isNullOrBlank()) return PushResult.Error("Sin código de barras")
 
         // Barcode canónico: el mismo código, con o sin espacios, tiene que
@@ -167,7 +188,7 @@ class RemoteProductDataSource(private val context: Context) {
     /**
      * Sube solo la foto de un producto que ya tiene remoteId pero le falta la remotePhotoUrl.
      */
-    suspend fun uploadMissingPhoto(product: Producto): String? {
+    override suspend fun uploadMissingPhoto(product: Producto): String? {
         val remoteId = product.remoteId ?: return null
         val localUri = product.photoUri ?: return null
 
@@ -208,7 +229,7 @@ class RemoteProductDataSource(private val context: Context) {
 
     // ─── PULL: trae novedades desde la última sync ────────────────────────────
 
-    suspend fun pullProductsSince(since: Long): List<RemoteProductDto> {
+    override suspend fun pullProductsSince(since: Long): List<RemoteProductDto> {
         return try {
             ensureAuth()
 
