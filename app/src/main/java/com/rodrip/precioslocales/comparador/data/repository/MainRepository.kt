@@ -314,7 +314,42 @@ class MainRepository(
         return product.copy(photoUri = local)
     }
 
-    suspend fun deleteProduct(product: Producto) = productDao.deleteProduct(product)
+    /**
+     * Borra el producto y su foto local (#10).
+     *
+     * La foto es un archivo propio de la app (en `filesDir/images`): si no se
+     * borra, queda huérfana en el disco para siempre.
+     *
+     * Primero se borra la fila y después el archivo: el borrado de la foto
+     * nunca puede hacer fallar el borrado del producto. Si el archivo no se
+     * puede borrar, queda logueado y el producto ya está borrado igual.
+     */
+    suspend fun deleteProduct(product: Producto) {
+        productDao.deleteProduct(product)
+        deleteProductPhoto(product.photoUri)
+    }
+
+    /**
+     * Borra la foto del producto si es un archivo propio de la app.
+     *
+     * Guardas: solo se borra lo que está dentro de `filesDir/images`. Nunca un
+     * `content://`, nunca una URL y nunca un archivo de otra parte del
+     * dispositivo. La comparación es por ruta canónica (no por sufijo).
+     */
+    private suspend fun deleteProductPhoto(photoUri: String?) {
+        val path = photoUri?.trim().orEmpty()
+        if (!ImageCompressor.isLocalImageFile(context, path)) return
+        withContext(Dispatchers.IO) {
+            try {
+                val file = File(path).canonicalFile
+                if (file.exists() && !file.delete()) {
+                    Log.w(TAG, "No se pudo borrar la foto del producto: $path")
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Error borrando la foto del producto $path: ${e.message}")
+            }
+        }
+    }
 
     // ── Price operations ──────────────────────────────────────────────────────
 
