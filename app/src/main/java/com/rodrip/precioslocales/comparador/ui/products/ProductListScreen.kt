@@ -15,9 +15,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.rodrip.precioslocales.comparador.R
 import com.rodrip.precioslocales.comparador.data.local.entity.Producto
 import com.rodrip.precioslocales.comparador.data.local.entity.RegistroPrecio
 import com.rodrip.precioslocales.comparador.data.local.entity.displayImageUrl
@@ -76,25 +80,32 @@ fun ProductListScreen(
         val listoParaBorrar = history != null && otrosLocales != null
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text("Borrar producto") },
+            title = { Text(stringResource(R.string.product_list_delete_title)) },
             text = {
                 Column {
-                    Text("¿Borrar \"${product.name}\" de $storeName?")
+                    Text(stringResource(R.string.product_list_delete_confirm, product.name, storeName))
                     Spacer(Modifier.height(8.dp))
                     Text(
                         when {
-                            history == null -> "Contando los precios registrados..."
-                            history.isEmpty() -> "Este producto no tiene precios registrados en este local."
-                            history.size == 1 -> "Se borra 1 registro de precio de este local."
-                            else -> "Se borran ${history.size} registros de precio de este local."
+                            history == null -> stringResource(R.string.product_list_delete_counting)
+                            history.isEmpty() -> stringResource(R.string.product_list_delete_no_prices)
+                            else -> pluralStringResource(
+                                R.plurals.product_list_delete_records,
+                                history.size,
+                                history.size
+                            )
                         }
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
                         when {
                             otrosLocales == null -> ""
-                            otrosLocales > 0 -> "El producto se mantiene en los $otrosLocales ${if (otrosLocales == 1) "local" else "locales"} donde todavía tiene precio."
-                            else -> "El producto se borra por completo: no tiene precios en ningún otro local."
+                            otrosLocales > 0 -> pluralStringResource(
+                                R.plurals.product_list_delete_keeps,
+                                otrosLocales,
+                                otrosLocales
+                            )
+                            else -> stringResource(R.string.product_list_delete_completely)
                         }
                     )
                 }
@@ -113,10 +124,10 @@ fun ProductListScreen(
                         pendingDelete = null
                     },
                     enabled = listoParaBorrar
-                ) { Text("Borrar") }
+                ) { Text(stringResource(R.string.action_delete)) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) { Text("Cancelar") }
+                TextButton(onClick = { pendingDelete = null }) { Text(stringResource(R.string.action_cancel)) }
             }
         )
     }
@@ -124,17 +135,17 @@ fun ProductListScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Productos - $storeName") },
+                title = { Text(stringResource(R.string.product_list_title, storeName)) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Volver")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back))
                     }
                 }
             )
         },
         floatingActionButton = {
             FloatingActionButton(onClick = onAddProduct) {
-                Icon(Icons.Rounded.Add, contentDescription = "Agregar Producto")
+                Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.cd_add_product))
             }
         }
     ) { padding ->
@@ -154,11 +165,11 @@ fun ProductListScreen(
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
-                        "No hay productos en este local",
+                        stringResource(R.string.product_list_empty),
                         style = MaterialTheme.typography.bodyLarge
                     )
                     Text(
-                        "Toca el botón + para agregar uno",
+                        stringResource(R.string.product_list_empty_hint),
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
@@ -196,7 +207,7 @@ fun ProductItem(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .clickable(onClick = onClick, role = Role.Button),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Row(
@@ -232,7 +243,7 @@ fun ProductItem(
                     style = MaterialTheme.typography.bodySmall
                 )
                 Text(
-                    text = "$ ${"%.2f".format(price)}",
+                    text = stringResource(R.string.price_amount, "%.2f".format(price)),
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Black,
@@ -244,14 +255,14 @@ fun ProductItem(
                 IconButton(onClick = onEdit) {
                     Icon(
                         imageVector = Icons.Rounded.Edit,
-                        contentDescription = "Editar",
+                        contentDescription = stringResource(R.string.cd_edit),
                         tint = MaterialTheme.colorScheme.primary
                     )
                 }
                 IconButton(onClick = onDelete) {
                     Icon(
                         Icons.Rounded.Delete,
-                        contentDescription = "Eliminar",
+                        contentDescription = stringResource(R.string.cd_delete),
                         tint = MaterialTheme.colorScheme.error
                     )
                 }

@@ -4,7 +4,9 @@ import android.database.sqlite.SQLiteConstraintException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rodrip.precioslocales.comparador.data.local.entity.LocalComercial
+import com.rodrip.precioslocales.comparador.R
 import com.rodrip.precioslocales.comparador.data.local.entity.Producto
+import com.rodrip.precioslocales.comparador.ui.UiMessage
 import com.rodrip.precioslocales.comparador.data.local.entity.RegistroPrecio
 import com.rodrip.precioslocales.comparador.data.local.model.ProductWithPrice
 import com.rodrip.precioslocales.comparador.data.local.model.StoreWithPrice
@@ -181,21 +183,21 @@ class ProductViewModel(private val repository: MainRepository) : ViewModel() {
         price: Double,
         remoteId: String? = null,
         remotePhotoUrl: String? = null,
-        onError: (String) -> Unit = {},
+        onError: (UiMessage) -> Unit = {},
         onSuccess: () -> Unit
     ) {
         viewModelScope.launch {
             // ── 1. Validaciones ────────────────────────────────────────────
             if (name.isBlank()) {
-                onError("El nombre del producto es obligatorio")
+                onError(UiMessage(R.string.error_product_name_required))
                 return@launch
             }
             if (price <= 0.0) {
-                onError("El precio debe ser mayor a 0")
+                onError(UiMessage(R.string.error_product_price_required))
                 return@launch
             }
             if (storeId <= 0L) {
-                onError("Elegí el local comercial")
+                onError(UiMessage(R.string.error_product_store_required))
                 return@launch
             }
 
@@ -215,8 +217,10 @@ class ProductViewModel(private val repository: MainRepository) : ViewModel() {
                 val dueno = repository.getProductByBarcodeExcluding(canonicalBarcode, productId)
                 if (dueno != null) {
                     onError(
-                        "El código de barras $canonicalBarcode ya lo tiene " +
-                            "el producto \"${dueno.name}\""
+                        UiMessage(
+                            R.string.error_product_barcode_exists,
+                            listOf(canonicalBarcode, dueno.name)
+                        )
                     )
                     return@launch
                 }
@@ -277,9 +281,9 @@ class ProductViewModel(private val repository: MainRepository) : ViewModel() {
                 // Defensa en capas: el chequeo de colisión debería haberlo atrapado antes,
                 // pero con el índice único una colisión que se cuela revienta el guardado.
                 // Sin esto, la app se cae.
-                onError("Ese código de barras ya pertenece a otro producto")
+                onError(UiMessage(R.string.error_product_barcode_foreign))
             } catch (e: Exception) {
-                onError("No se pudo guardar el producto")
+                onError(UiMessage(R.string.error_product_save_failed))
             }
         }
     }

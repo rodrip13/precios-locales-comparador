@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -20,6 +21,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.rodrip.precioslocales.comparador.MainApplication
+import com.rodrip.precioslocales.comparador.R
 import com.rodrip.precioslocales.comparador.ui.navigation.Screen
 import com.rodrip.precioslocales.comparador.ui.navigation.bottomNavItems
 import com.rodrip.precioslocales.comparador.ui.products.*
@@ -46,8 +48,11 @@ fun MainScreen(storeViewModel: StoreViewModel) {
                 NavigationBar {
                     bottomNavItems.forEach { screen ->
                         NavigationBarItem(
-                            icon = { Icon(screen.icon!!, contentDescription = screen.title) },
-                            label = { Text(screen.title!!) },
+                            // El icono no lleva contentDescription: el label de
+                            // abajo ya dice "Locales"/"Buscar"/"Ajustes" y con las
+                            // dos, TalkBack lee la etiqueta dos veces.
+                            icon = { Icon(screen.icon!!, contentDescription = null) },
+                            label = { Text(stringResource(screen.titleRes!!)) },
                             selected = currentDestination?.hierarchy?.any { it.route == screen.route } == true,
                             onClick = {
                                 navController.navigate(screen.route) {

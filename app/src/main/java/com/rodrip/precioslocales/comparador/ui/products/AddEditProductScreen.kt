@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
@@ -38,6 +39,7 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmentation
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions
 import com.rodrip.precioslocales.comparador.BuildConfig
+import com.rodrip.precioslocales.comparador.R
 import com.rodrip.precioslocales.comparador.ui.components.BarcodeScannerView
 import com.rodrip.precioslocales.comparador.data.local.entity.displayImageUrl
 import com.rodrip.precioslocales.comparador.data.util.ImageCompressor
@@ -67,7 +69,8 @@ fun AddEditProductScreen(
     var weightQuantity by rememberSaveable { mutableStateOf("") }
     var price by rememberSaveable { mutableStateOf("") }
     // Error visible en el campo de precio (no es un fallo silencioso).
-    var priceError by rememberSaveable { mutableStateOf<String?>(null) }
+    // Se guarda el id del string y no el texto: el mensaje sale de strings.xml.
+    var priceErrorRes by rememberSaveable { mutableStateOf<Int?>(null) }
     // El usuario editó el precio a mano: no se sobreescribe al cambiar de local.
     var priceTouched by rememberSaveable { mutableStateOf(false) }
     
@@ -148,7 +151,7 @@ fun AddEditProductScreen(
         val lastPrice = viewModel.getLastPriceAtStore(pid, sid)
         if (!priceTouched) {
             price = lastPrice?.let { formatPriceForInput(it) } ?: ""
-            priceError = null
+            priceErrorRes = null
         }
     }
 
@@ -247,6 +250,10 @@ fun AddEditProductScreen(
         }
     }
 
+    // El texto del snackbar se resuelve acá: dentro del onClick no se puede
+    // llamar a stringResource, porque el onClick no es un contexto composable.
+    val missingNameStoreMessage = stringResource(R.string.product_missing_name_store)
+
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
@@ -266,7 +273,7 @@ fun AddEditProductScreen(
     if (showPhotoOptions) {
         AlertDialog(
             onDismissRequest = { showPhotoOptions = false },
-            title = { Text("Elegir imagen") },
+            title = { Text(stringResource(R.string.product_photo_dialog_title)) },
             text = {
                 Column {
                     TextButton(onClick = {
@@ -275,16 +282,16 @@ fun AddEditProductScreen(
                         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
                         tempPhotoUri = uri.toString()
                         takePictureLauncher.launch(uri)
-                    }) { Text("Cámara") }
+                    }) { Text(stringResource(R.string.action_camera)) }
                     
                     TextButton(onClick = {
                         showPhotoOptions = false
                         galleryLauncher.launch("image/*")
-                    }) { Text("Galería") }
+                    }) { Text(stringResource(R.string.action_gallery)) }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showPhotoOptions = false }) { Text("Cancelar") }
+                TextButton(onClick = { showPhotoOptions = false }) { Text(stringResource(R.string.action_cancel)) }
             }
         )
     }
@@ -305,10 +312,10 @@ fun AddEditProductScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text(if (isEdit) "Editar Producto" else "Nuevo Producto") },
+                    title = { Text(stringResource(if (isEdit) R.string.product_edit_title else R.string.product_new_title)) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Volver")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back))
                     }
                 }
             )
@@ -319,14 +326,14 @@ fun AddEditProductScreen(
                     if (isProcessingImage) return@ExtendedFloatingActionButton
                     if (name.isBlank() || selectedStoreId == null) {
                         scope.launch {
-                            snackbarHostState.showSnackbar("Completá el nombre y elegí el local comercial")
+                            snackbarHostState.showSnackbar(missingNameStoreMessage)
                         }
                         return@ExtendedFloatingActionButton
                     }
                     val parsedPrice = parsePriceInput(price)
                     if (parsedPrice == null || parsedPrice <= 0.0) {
                         // El error se ve en el campo de precio, no falla en silencio.
-                        priceError = validatePriceInput(price)
+                        priceErrorRes = validatePriceInput(price)
                         return@ExtendedFloatingActionButton
                     }
                     viewModel.saveProductWithPrice(
@@ -339,7 +346,16 @@ fun AddEditProductScreen(
                         price = parsedPrice,
                         remoteId = remoteId,
                         remotePhotoUrl = remotePhotoUrl,
-                        onError = { message ->
+                        onError = { uiMessage ->
+                            // El ViewModel devuelve el id del string y sus
+                            // argumentos. Va context.getString y no
+                            // stringResource porque esto corre dentro del
+                            // onClick, que no es un contexto composable.
+                            val message = if (uiMessage.args.isEmpty()) {
+                                context.getString(uiMessage.resId)
+                            } else {
+                                context.getString(uiMessage.resId, *uiMessage.args.toTypedArray())
+                            }
                             scope.launch { snackbarHostState.showSnackbar(message) }
                         },
                         onSuccess = onNavigateBack
@@ -352,7 +368,7 @@ fun AddEditProductScreen(
                         Icon(Icons.Rounded.Save, contentDescription = null)
                     }
                 },
-                text = { Text(if (isProcessingImage) "Procesando..." else "Guardar") }
+                text = { Text(stringResource(if (isProcessingImage) R.string.product_save_processing else R.string.action_save)) }
             )
         }
         ) { padding ->
@@ -382,7 +398,7 @@ fun AddEditProductScreen(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            "Datos cargados desde la nube · Solo falta el precio y el local",
+                            stringResource(R.string.product_from_cloud),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
@@ -410,7 +426,7 @@ fun AddEditProductScreen(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            "Sin conexión: no se pudo verificar el producto en la nube",
+                            stringResource(R.string.product_offline),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onErrorContainer
                         )
@@ -434,7 +450,7 @@ fun AddEditProductScreen(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            "Ese producto no está en el catálogo de la nube",
+                            stringResource(R.string.product_not_found),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -476,7 +492,7 @@ fun AddEditProductScreen(
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(Icons.Rounded.PhotoCamera, contentDescription = null, modifier = Modifier.size(48.dp))
                             Spacer(modifier = Modifier.height(8.dp))
-                            Text("Tocar para tomar foto")
+                            Text(stringResource(R.string.product_photo_take))
                         }
                     }
                 }
@@ -487,10 +503,10 @@ fun AddEditProductScreen(
                 onExpandedChange = { expandedStoreMenu = !expandedStoreMenu }
             ) {
                 OutlinedTextField(
-                    value = stores.find { it.id == selectedStoreId }?.name ?: "Seleccionar Local",
+                    value = stores.find { it.id == selectedStoreId }?.name ?: stringResource(R.string.product_store_placeholder),
                     onValueChange = {},
                     readOnly = true,
-                    label = { Text("Local Comercial") },
+                    label = { Text(stringResource(R.string.product_field_store)) },
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedStoreMenu) },
                     modifier = Modifier
                         .menuAnchor(type = MenuAnchorType.PrimaryNotEditable, enabled = true)
@@ -516,7 +532,7 @@ fun AddEditProductScreen(
             // ── Autocompletado de nombre ──────────────────────────────────────
             if (nameSuggestionsOffline) {
                 Text(
-                    "Sin conexión: se muestran solo los productos guardados en el teléfono",
+                    stringResource(R.string.product_offline_suggestions),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -533,7 +549,7 @@ fun AddEditProductScreen(
                         viewModel.onNameQueryChanged(value)
                         if (value.length < 4) showNameSuggestions = false
                     },
-                    label = { Text("Nombre del Producto") },
+                    label = { Text(stringResource(R.string.product_field_name)) },
                     modifier = Modifier
                         .menuAnchor(type = MenuAnchorType.PrimaryEditable, enabled = true)
                         .fillMaxWidth(),
@@ -608,7 +624,7 @@ fun AddEditProductScreen(
                                                     tint = MaterialTheme.colorScheme.primary
                                                 )
                                                 Text(
-                                                    "Nube",
+                                                    stringResource(R.string.product_cloud_badge),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.primary
                                                 )
@@ -633,19 +649,19 @@ fun AddEditProductScreen(
                 OutlinedTextField(
                     value = barcode,
                     onValueChange = { barcode = it },
-                    label = { Text("Código de Barras") },
+                    label = { Text(stringResource(R.string.product_field_barcode)) },
                     modifier = Modifier.weight(1f),
                     singleLine = true
                 )
                 IconButton(onClick = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) }) {
-                    Icon(Icons.Rounded.QrCodeScanner, contentDescription = "Escanear")
+                    Icon(Icons.Rounded.QrCodeScanner, contentDescription = stringResource(R.string.cd_scan))
                 }
             }
 
             OutlinedTextField(
                 value = weightQuantity,
                 onValueChange = { weightQuantity = it },
-                label = { Text("Peso / Cantidad (ej: 1kg, 500ml)") },
+                label = { Text(stringResource(R.string.product_field_weight)) },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
             )
@@ -655,19 +671,17 @@ fun AddEditProductScreen(
                 onValueChange = { value ->
                     price = value
                     priceTouched = true
-                    priceError = validatePriceInput(value)
+                    priceErrorRes = validatePriceInput(value)
                 },
-                label = { Text("Precio actual") },
-                isError = priceError != null,
+                label = { Text(stringResource(R.string.product_field_price)) },
+                isError = priceErrorRes != null,
                 supportingText = {
-                    if (priceError != null) {
-                        Text(priceError!!)
-                    }
+                    priceErrorRes?.let { res -> Text(stringResource(res)) }
                 },
                 modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
-                prefix = { Text("$ ") }
+                prefix = { Text(stringResource(R.string.price_prefix)) }
             )
         }
     }
@@ -728,11 +742,16 @@ internal fun parsePriceInput(raw: String): Double? {
     return normalized.toDoubleOrNull()
 }
 
-/** Mensaje de error del campo de precio (null cuando el valor es válido). */
-internal fun validatePriceInput(raw: String): String? {
-    if (raw.isBlank()) return "Ingresá el precio"
-    val parsed = parsePriceInput(raw) ?: return "Precio inválido. Ej: 1.500,50"
-    return if (parsed <= 0.0) "El precio debe ser mayor a 0" else null
+/**
+ * Id del string de error del campo de precio (null cuando el valor es válido).
+ *
+ * Devuelve el id del recurso y no el texto: el mensaje sale de strings.xml y
+ * esta función es pura, no necesita Context.
+ */
+internal fun validatePriceInput(raw: String): Int? {
+    if (raw.isBlank()) return R.string.error_price_empty
+    val parsed = parsePriceInput(raw) ?: return R.string.error_price_invalid
+    return if (parsed <= 0.0) R.string.error_price_not_positive else null
 }
 
 /** Muestra el precio con el formato local (1.500,50). */

@@ -17,10 +17,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.rodrip.precioslocales.comparador.R
 import com.rodrip.precioslocales.comparador.data.local.entity.Producto
 import com.rodrip.precioslocales.comparador.data.local.entity.displayImageUrl
 import com.rodrip.precioslocales.comparador.data.local.model.StoreWithPrice
@@ -54,16 +57,16 @@ fun ProductComparisonScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Comparar Precios") },
+                title = { Text(stringResource(R.string.comparison_title)) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Volver")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back))
                     }
                 },
                 actions = {
                     if (product != null) {
                         IconButton(onClick = { onEditProduct(productId) }) {
-                            Icon(Icons.Rounded.Edit, contentDescription = "Editar producto")
+                            Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.cd_edit_product))
                         }
                     }
                 }
@@ -81,11 +84,11 @@ fun ProductComparisonScreen(
 
             if (storesWithPrices.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("No hay registros de precios para este producto.")
+                    Text(stringResource(R.string.comparison_no_records))
                 }
             } else {
                 Text(
-                    text = "Disponibilidad en locales",
+                    text = stringResource(R.string.comparison_availability),
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.padding(16.dp)
                 )
@@ -145,7 +148,7 @@ fun ProductHeader(product: Producto) {
                 )
                 if (!product.barcode.isNullOrEmpty()) {
                     Text(
-                        text = "Código: ${product.barcode}",
+                        text = stringResource(R.string.comparison_barcode, product.barcode),
                         style = MaterialTheme.typography.labelMedium
                     )
                 }
@@ -173,7 +176,7 @@ fun StoreComparisonItem(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
-            .clickable(onClick = onClick),
+            .clickable(onClick = onClick, role = Role.Button),
         colors = CardDefaults.cardColors(
             containerColor = backgroundColor,
             contentColor = contentColor
@@ -188,7 +191,7 @@ fun StoreComparisonItem(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "¡MEJOR PRECIO!",
+                        text = stringResource(R.string.comparison_best_price),
                         color = Color.White,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
@@ -215,7 +218,7 @@ fun StoreComparisonItem(
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text(
-                        text = "Actualizado: ${dateFormat.format(Date(item.lastUpdate))}",
+                        text = stringResource(R.string.comparison_updated, dateFormat.format(Date(item.lastUpdate))),
                         style = MaterialTheme.typography.labelSmall,
                         color = if (isCheapest) Color(0xFF2E7D32) else MaterialTheme.colorScheme.outline
                     )
@@ -223,7 +226,7 @@ fun StoreComparisonItem(
                         // El precio sigue en pantalla, pero avisado: no es el "mejor precio"
                         // vigente y la comparación no es de fiar.
                         Text(
-                            text = "Precio desactualizado (${item.ageLabel})",
+                            text = stringResource(R.string.comparison_stale, item.ageLabel),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.error
                         )
@@ -246,7 +249,7 @@ fun StoreComparisonItem(
                         )
                         Spacer(Modifier.width(4.dp))
                         Text(
-                            text = "Ver historial",
+                            text = stringResource(R.string.comparison_view_history),
                             style = MaterialTheme.typography.labelSmall,
                             color = if (isCheapest) Color(0xFF2E7D32) else MaterialTheme.colorScheme.secondary
                         )

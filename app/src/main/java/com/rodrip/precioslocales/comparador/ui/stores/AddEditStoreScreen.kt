@@ -20,9 +20,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
+import com.rodrip.precioslocales.comparador.R
 import com.rodrip.precioslocales.comparador.data.model.UruguayGeo
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -96,7 +98,7 @@ fun AddEditStoreScreen(
     when (val state = checkState) {
         is StoreCheckState.LocalDuplicate -> {
             DuplicateAlertDialog(
-                title = "Local ya existe localmente",
+                title = stringResource(R.string.store_duplicate_title),
                 storeName = state.existing.name,
                 storeAddress = state.existing.address,
                 distanceMeters = state.distanceMeters,
@@ -117,10 +119,10 @@ fun AddEditStoreScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (isEdit) "Editar Local" else "Nuevo Local") },
+                title = { Text(stringResource(if (isEdit) R.string.store_edit_title else R.string.store_new_title)) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Volver")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back))
                     }
                 }
             )
@@ -148,7 +150,7 @@ fun AddEditStoreScreen(
                     if (isSaving) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                     else Icon(Icons.Rounded.Save, contentDescription = null)
                 },
-                text = { Text(if (isSaving) "Verificando…" else "Guardar") }
+                text = { Text(stringResource(if (isSaving) R.string.settings_diagnostic_verifying else R.string.action_save)) }
             )
         }
     ) { padding ->
@@ -163,7 +165,7 @@ fun AddEditStoreScreen(
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
-                label = { Text("Nombre del Local *") },
+                label = { Text(stringResource(R.string.store_field_name)) },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 isError = name.isBlank()
@@ -172,7 +174,7 @@ fun AddEditStoreScreen(
             OutlinedTextField(
                 value = address,
                 onValueChange = { address = it },
-                label = { Text("Dirección") },
+                label = { Text(stringResource(R.string.store_field_address)) },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
             )
@@ -180,7 +182,7 @@ fun AddEditStoreScreen(
             OutlinedTextField(
                 value = hours,
                 onValueChange = { hours = it },
-                label = { Text("Horarios (ej: 09:00 - 20:00)") },
+                label = { Text(stringResource(R.string.store_field_hours)) },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
             )
@@ -194,7 +196,7 @@ fun AddEditStoreScreen(
                     value = selectedDepartment,
                     onValueChange = {},
                     readOnly = true,
-                    label = { Text("Departamento *") },
+                    label = { Text(stringResource(R.string.store_field_department)) },
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(departmentExpanded) },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -229,7 +231,7 @@ fun AddEditStoreScreen(
                         value = selectedLocalidad,
                         onValueChange = {},
                         readOnly = true,
-                        label = { Text("Localidad") },
+                        label = { Text(stringResource(R.string.store_field_locality)) },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(localidadExpanded) },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -257,10 +259,10 @@ fun AddEditStoreScreen(
                     OutlinedTextField(
                         value = localidadPersonalizada,
                         onValueChange = { localidadPersonalizada = it },
-                        label = { Text("Nombre de la localidad") },
+                        label = { Text(stringResource(R.string.store_field_custom_locality)) },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        placeholder = { Text("Ej: Villa San Rafael") }
+                        placeholder = { Text(stringResource(R.string.store_custom_locality_placeholder)) }
                     )
                 }
             }
@@ -279,7 +281,7 @@ fun AddEditStoreScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Ubicación GPS", style = MaterialTheme.typography.titleSmall)
+                        Text(stringResource(R.string.store_gps_title), style = MaterialTheme.typography.titleSmall)
                         Button(onClick = {
                             permissionLauncher.launch(
                                 arrayOf(
@@ -290,12 +292,12 @@ fun AddEditStoreScreen(
                         }) {
                             Icon(Icons.Rounded.LocationOn, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text("Obtener GPS")
+                            Text(stringResource(R.string.store_gps_button))
                         }
                     }
                     if (latitude != 0.0 || longitude != 0.0) {
-                        Text("Lat: $latitude", style = MaterialTheme.typography.bodySmall)
-                        Text("Lon: $longitude", style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(R.string.store_gps_lat, latitude), style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(R.string.store_gps_lon, longitude), style = MaterialTheme.typography.bodySmall)
                     }
                     Box(
                         modifier = Modifier
@@ -305,8 +307,9 @@ fun AddEditStoreScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            if (latitude != 0.0 || longitude != 0.0) "$latitude, $longitude"
-                            else "Sin coordenadas",
+                            if (latitude != 0.0 || longitude != 0.0)
+                                stringResource(R.string.store_gps_coords, latitude, longitude)
+                            else stringResource(R.string.store_gps_no_coords),
                             color = Color.DarkGray,
                             style = MaterialTheme.typography.bodySmall
                         )
@@ -334,20 +337,20 @@ private fun DuplicateAlertDialog(
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Se encontró un local similar a ${UruguayGeo.formatDistance(distanceMeters)} de distancia:")
+                Text(stringResource(R.string.store_duplicate_found, UruguayGeo.formatDistance(distanceMeters)))
                 Spacer(Modifier.height(4.dp))
-                Text("📍 $storeName", style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.store_duplicate_name, storeName), style = MaterialTheme.typography.bodyMedium)
                 if (storeAddress.isNotEmpty())
                     Text(storeAddress, style = MaterialTheme.typography.bodySmall)
             }
         },
         confirmButton = {
-            TextButton(onClick = onUseExisting) { Text("Usar este local") }
+            TextButton(onClick = onUseExisting) { Text(stringResource(R.string.action_use_existing)) }
         },
         dismissButton = {
             Row {
-                TextButton(onClick = onCreateAnyway) { Text("Crear de todas formas") }
-                TextButton(onClick = onDismiss) { Text("Cancelar") }
+                TextButton(onClick = onCreateAnyway) { Text(stringResource(R.string.action_create_anyway)) }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
             }
         }
     )

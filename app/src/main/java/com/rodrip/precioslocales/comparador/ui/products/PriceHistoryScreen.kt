@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
@@ -31,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.rodrip.precioslocales.comparador.R
 import com.rodrip.precioslocales.comparador.data.local.entity.LocalComercial
 import com.rodrip.precioslocales.comparador.data.local.entity.Producto
 import com.rodrip.precioslocales.comparador.data.local.entity.RegistroPrecio
@@ -42,11 +44,12 @@ import kotlin.math.abs
 
 // ── Period filter enum ─────────────────────────────────────────────────────
 
-enum class PeriodFilter(val label: String, val days: Int?) {
-    SEVEN_DAYS("7 días", 7),
-    ONE_MONTH("1 mes", 30),
-    THREE_MONTHS("3 meses", 90),
-    ALL("Todo", null)
+// Las etiquetas son ids de recursos: el texto sale de strings.xml.
+enum class PeriodFilter(val labelRes: Int, val days: Int?) {
+    SEVEN_DAYS(R.string.history_period_7_days, 7),
+    ONE_MONTH(R.string.history_period_1_month, 30),
+    THREE_MONTHS(R.string.history_period_3_months, 90),
+    ALL(R.string.history_period_all, null)
 }
 
 // ── Internal data holders (avoid repeated allocations) ────────────────────
@@ -112,13 +115,17 @@ fun PriceHistoryScreen(
 
     // FIX #2: stable onDelete lambda — created once, captures only stable references.
     // Avoids allocating a NEW lambda per list item per recomposition.
+    // Los textos del snackbar salen de strings.xml. Se resuelven acá y no
+    // adentro del remember porque stringResource necesita un contexto composable.
+    val recordDeletedMessage by rememberUpdatedState(stringResource(R.string.history_record_deleted))
+    val undoLabel by rememberUpdatedState(stringResource(R.string.action_undo))
     val onDeleteRecord: (RegistroPrecio) -> Unit = remember {
         { deleted ->
             viewModel.deletePriceRecord(deleted)
             scope.launch {
                 val result = snackbarHostState.showSnackbar(
-                    message = "Registro eliminado",
-                    actionLabel = "Deshacer",
+                    message = recordDeletedMessage,
+                    actionLabel = undoLabel,
                     duration = SnackbarDuration.Short
                 )
                 if (result == SnackbarResult.ActionPerformed) {
@@ -153,10 +160,10 @@ fun PriceHistoryScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Historial de Precios") },
+                title = { Text(stringResource(R.string.history_title)) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Volver")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back))
                     }
                 }
             )
@@ -165,7 +172,7 @@ fun PriceHistoryScreen(
         floatingActionButton = {
             if (onCompareStores != null) {
                 FloatingActionButton(onClick = onCompareStores) {
-                    Icon(Icons.AutoMirrored.Rounded.CompareArrows, contentDescription = "Comparar con otros locales")
+                    Icon(Icons.AutoMirrored.Rounded.CompareArrows, contentDescription = stringResource(R.string.cd_compare_stores))
                 }
             }
         }
@@ -190,7 +197,7 @@ fun PriceHistoryScreen(
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold
                         )
-                        Text(text = "en ${store!!.name}", style = MaterialTheme.typography.bodyMedium)
+                        Text(text = stringResource(R.string.history_at_store, store!!.name), style = MaterialTheme.typography.bodyMedium)
                         Text(text = store!!.address, style = MaterialTheme.typography.bodySmall)
                     }
                 }
@@ -206,7 +213,7 @@ fun PriceHistoryScreen(
                     FilterChip(
                         selected = selectedPeriod == period,
                         onClick = { selectedPeriod = period },
-                        label = { Text(period.label, style = MaterialTheme.typography.labelSmall) }
+                        label = { Text(stringResource(period.labelRes), style = MaterialTheme.typography.labelSmall) }
                     )
                 }
             }
@@ -228,7 +235,7 @@ fun PriceHistoryScreen(
                             modifier = Modifier.size(64.dp),
                             tint = MaterialTheme.colorScheme.outline
                         )
-                        Text("No hay registros para este período", style = MaterialTheme.typography.bodyLarge)
+                        Text(stringResource(R.string.history_empty), style = MaterialTheme.typography.bodyLarge)
                     }
                 }
             } else {
@@ -251,7 +258,7 @@ fun PriceHistoryScreen(
 
                     item {
                         Text(
-                            text = "Registros (${filteredHistory.size})",
+                            text = stringResource(R.string.history_records_count, filteredHistory.size),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(
@@ -308,11 +315,11 @@ fun StatsSummaryCard(history: List<RegistroPrecio>) {
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text("Resumen estadístico", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.history_stats_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                StatItem("Mínimo", fmtMin, Color(0xFF2E7D32))
-                StatItem("Promedio", fmtAvg, MaterialTheme.colorScheme.onSurfaceVariant)
-                StatItem("Máximo", fmtMax, MaterialTheme.colorScheme.error)
+                StatItem(stringResource(R.string.history_stat_min), fmtMin, Color(0xFF2E7D32))
+                StatItem(stringResource(R.string.history_stat_avg), fmtAvg, MaterialTheme.colorScheme.onSurfaceVariant)
+                StatItem(stringResource(R.string.history_stat_max), fmtMax, MaterialTheme.colorScheme.error)
             }
             if (history.size >= 2) {
                 HorizontalDivider()
@@ -327,9 +334,9 @@ fun StatsSummaryCard(history: List<RegistroPrecio>) {
                     else -> Icons.Rounded.Remove
                 }
                 val trendText = when {
-                    stats.trendDiff > 0 -> "El precio subió $fmtTrend desde el primer registro"
-                    stats.trendDiff < 0 -> "El precio bajó $fmtTrend desde el primer registro"
-                    else -> "El precio se mantuvo estable"
+                    stats.trendDiff > 0 -> stringResource(R.string.history_trend_up, fmtTrend)
+                    stats.trendDiff < 0 -> stringResource(R.string.history_trend_down, fmtTrend)
+                    else -> stringResource(R.string.history_trend_stable)
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -407,7 +414,7 @@ fun PriceLineChart(
 
     Card(modifier = modifier, colors = CardDefaults.cardColors(containerColor = surfaceVariantColor)) {
         Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)) {
-            Text("Evolución de precios", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.history_chart_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
             Canvas(modifier = Modifier.fillMaxWidth().height(170.dp)) {
                 val leftPad = 68f; val rightPad = 8f
@@ -528,7 +535,7 @@ fun SwipeToDeleteHistoryItem(
             ) {
                 Icon(
                     Icons.Rounded.Delete,
-                    contentDescription = "Eliminar",
+                    contentDescription = stringResource(R.string.cd_delete),
                     tint = MaterialTheme.colorScheme.onErrorContainer,
                     modifier = Modifier.padding(end = 20.dp)
                 )
@@ -573,7 +580,10 @@ fun HistoryItem(price: Double, timestamp: Long, previousPrice: Double? = null) {
                     val varColor = if (isUp) MaterialTheme.colorScheme.error else Color(0xFF2E7D32)
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        text = "${if (isUp) "▲" else "▼"} ${"%.1f".format(abs(variationPct))}% respecto al anterior",
+                        text = stringResource(
+                            if (isUp) R.string.history_variation_up else R.string.history_variation_down,
+                            abs(variationPct)
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = varColor
                     )
