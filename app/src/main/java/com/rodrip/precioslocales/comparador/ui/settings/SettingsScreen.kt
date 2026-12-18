@@ -19,10 +19,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.rodrip.precioslocales.comparador.MainApplication
+import com.rodrip.precioslocales.comparador.R
 import com.rodrip.precioslocales.comparador.data.local.AppTheme
 import java.text.SimpleDateFormat
 import java.util.*
@@ -50,7 +52,7 @@ fun SettingsScreen() {
     val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()) }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Ajustes") }) }
+        topBar = { TopAppBar(title = { Text(stringResource(R.string.settings_title)) }) }
     ) { padding ->
         Column(
             modifier = Modifier
@@ -61,7 +63,7 @@ fun SettingsScreen() {
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // ── Apariencia ────────────────────────────────────────────────────
-            Text("Apariencia", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.settings_appearance), style = MaterialTheme.typography.titleMedium)
 
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                 SegmentedButton(
@@ -69,30 +71,30 @@ fun SettingsScreen() {
                     onClick = { settingsViewModel.setTheme(AppTheme.LIGHT) },
                     shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
                     icon = { Icon(Icons.Rounded.LightMode, contentDescription = null, modifier = Modifier.size(SegmentedButtonDefaults.IconSize)) }
-                ) { Text("Claro") }
+                ) { Text(stringResource(R.string.theme_light)) }
                 SegmentedButton(
                     selected = currentTheme == AppTheme.DARK,
                     onClick = { settingsViewModel.setTheme(AppTheme.DARK) },
                     shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
                     icon = { Icon(Icons.Rounded.DarkMode, contentDescription = null, modifier = Modifier.size(SegmentedButtonDefaults.IconSize)) }
-                ) { Text("Oscuro") }
+                ) { Text(stringResource(R.string.theme_dark)) }
                 SegmentedButton(
                     selected = currentTheme == AppTheme.SYSTEM,
                     onClick = { settingsViewModel.setTheme(AppTheme.SYSTEM) },
                     shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
                     icon = { Icon(Icons.Rounded.SettingsSuggest, contentDescription = null, modifier = Modifier.size(SegmentedButtonDefaults.IconSize)) }
-                ) { Text("Sistema") }
+                ) { Text(stringResource(R.string.theme_system)) }
             }
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
             // ── Sincronización ────────────────────────────────────────────────
-            Text("Sincronización de catálogo", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.settings_sync_title), style = MaterialTheme.typography.titleMedium)
 
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
-                        text = "Sincroniza el catálogo de productos con la nube. Los precios y locales siempre son privados.",
+                        text = stringResource(R.string.settings_sync_description),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -106,19 +108,22 @@ fun SettingsScreen() {
                     when (val state = syncState) {
                         is SyncState.Success -> {
                             val r = state.result
+                            // Los textos salen de strings.xml; se arman antes
+                            // porque buildString no es un contexto composable.
+                            val partes = buildList {
+                                if (r.pushed > 0) add(stringResource(R.string.settings_sync_pushed, r.pushed))
+                                if (r.pulled > 0) add(stringResource(R.string.settings_sync_pulled, r.pulled))
+                                if (r.skippedDuplicates > 0) add(stringResource(R.string.settings_sync_duplicates, r.skippedDuplicates))
+                            }
                             SyncResultChip(
-                                text = buildString {
-                                    if (r.pushed > 0) append("⬆️ ${r.pushed} subidos  ")
-                                    if (r.pulled > 0) append("☁️ ${r.pulled} recibidos  ")
-                                    if (r.skippedDuplicates > 0) append("⚠️ ${r.skippedDuplicates} duplicados")
-                                    if (r.pushed == 0 && r.pulled == 0 && r.skippedDuplicates == 0)
-                                        append("✅ Todo al día")
+                                text = partes.joinToString("  ").ifEmpty {
+                                    stringResource(R.string.settings_sync_all_good)
                                 },
                                 isError = false
                             )
                         }
                         is SyncState.Error -> {
-                            SyncResultChip(text = "❌ ${state.message}", isError = true)
+                            SyncResultChip(text = stringResource(R.string.settings_sync_error, state.message ?: stringResource(R.string.error_unknown)), isError = true)
                         }
                         else -> {}
                     }
@@ -126,7 +131,7 @@ fun SettingsScreen() {
                     // Última sincronización
                     if (lastSyncedAt > 0L) {
                         Text(
-                            text = "Última sincronización: ${dateFormat.format(Date(lastSyncedAt))}",
+                            text = stringResource(R.string.settings_sync_last, dateFormat.format(Date(lastSyncedAt))),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -147,11 +152,11 @@ fun SettingsScreen() {
                                 color = MaterialTheme.colorScheme.onPrimary
                             )
                             Spacer(Modifier.width(8.dp))
-                            Text("Sincronizando…")
+                            Text(stringResource(R.string.settings_syncing))
                         } else {
                             Icon(Icons.Rounded.CloudSync, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text("Sincronizar ahora")
+                            Text(stringResource(R.string.action_sync_now))
                         }
                     }
                 }
@@ -160,7 +165,7 @@ fun SettingsScreen() {
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
             // ── Exportar CSV ──────────────────────────────────────────────────
-            Text("Exportar Datos", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.settings_export_title), style = MaterialTheme.typography.titleMedium)
 
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -175,9 +180,9 @@ fun SettingsScreen() {
                                     putExtra(Intent.EXTRA_STREAM, uri)
                                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                 }
-                                context.startActivity(Intent.createChooser(intent, "Compartir CSV"))
+                                context.startActivity(Intent.createChooser(intent, context.getString(R.string.settings_share_csv)))
                             } else {
-                                Toast.makeText(context, "No hay datos para exportar", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, context.getString(R.string.settings_no_data_to_export), Toast.LENGTH_SHORT).show()
                             }
                         }
                     }
@@ -192,9 +197,9 @@ fun SettingsScreen() {
                         Icon(Icons.Rounded.FileDownload, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(16.dp))
                         Column {
-                            Text("Exportar a CSV", style = MaterialTheme.typography.bodyLarge)
+                            Text(stringResource(R.string.settings_export_csv), style = MaterialTheme.typography.bodyLarge)
                             Text(
-                                "Comparte tus datos de precios en formato CSV",
+                                stringResource(R.string.settings_export_description),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -208,19 +213,19 @@ fun SettingsScreen() {
 
             // ── Diagnóstico de configuración ──────────────────────────────────
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-            Text("Diagnóstico", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.settings_diagnostic_title), style = MaterialTheme.typography.titleMedium)
 
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        "Verifica que Firebase y Cloudinary estén correctamente configurados.",
+                        stringResource(R.string.settings_diagnostic_description),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
                     if (diagnosticState is DiagnosticState.Running) {
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                        Text("Verificando servicios…", style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(R.string.settings_diagnostic_running), style = MaterialTheme.typography.bodySmall)
                     }
 
                     if (diagnosticState is DiagnosticState.Done) {
@@ -240,7 +245,7 @@ fun SettingsScreen() {
                     ) {
                         Icon(Icons.Rounded.BugReport, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(if (diagnosticState is DiagnosticState.Running) "Verificando…" else "Verificar configuración")
+                        Text(stringResource(if (diagnosticState is DiagnosticState.Running) R.string.settings_diagnostic_verifying else R.string.action_verify_config))
                     }
                 }
             }
@@ -248,7 +253,7 @@ fun SettingsScreen() {
             Spacer(Modifier.height(8.dp))
 
             Text(
-                text = "ComparaPreciosRodriP v1.0",
+                text = stringResource(R.string.settings_version),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.align(Alignment.CenterHorizontally)

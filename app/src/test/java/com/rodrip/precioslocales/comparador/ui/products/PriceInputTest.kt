@@ -1,5 +1,6 @@
 package com.rodrip.precioslocales.comparador.ui.products
 
+import com.rodrip.precioslocales.comparador.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -57,8 +58,8 @@ class PriceInputTest {
 
     @Test
     fun `el precio tiene que ser mayor a cero`() {
-        assertEquals("El precio debe ser mayor a 0", validatePriceInput("0"))
-        assertEquals("El precio debe ser mayor a 0", validatePriceInput("0,00"))
+        assertEquals(R.string.error_price_not_positive, validatePriceInput("0"))
+        assertEquals(R.string.error_price_not_positive, validatePriceInput("0,00"))
         assertNull(validatePriceInput("1,50"))
     }
 }

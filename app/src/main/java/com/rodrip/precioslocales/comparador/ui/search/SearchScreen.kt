@@ -14,12 +14,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import coil.compose.AsyncImage
+import com.rodrip.precioslocales.comparador.R
 import com.rodrip.precioslocales.comparador.data.local.entity.LocalComercial
 import com.rodrip.precioslocales.comparador.data.local.entity.Producto
 import com.rodrip.precioslocales.comparador.data.local.entity.displayImageUrl
@@ -84,7 +86,7 @@ fun SearchScreen(
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
-                        placeholder = { Text("Buscar productos o locales...") },
+                        placeholder = { Text(stringResource(R.string.search_placeholder)) },
                         modifier = Modifier.fillMaxWidth().padding(end = 16.dp),
                         singleLine = true,
                         leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
@@ -102,7 +104,7 @@ fun SearchScreen(
             Box(modifier = Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(64.dp), tint = MaterialTheme.colorScheme.outline)
-                    Text("Ingresa un nombre o código de barras", style = MaterialTheme.typography.bodyLarge)
+                    Text(stringResource(R.string.search_hint), style = MaterialTheme.typography.bodyLarge)
                 }
             }
         } else if (isSearching && products.isEmpty() && stores.isEmpty()) {
@@ -112,7 +114,7 @@ fun SearchScreen(
             }
         } else if (products.isEmpty() && stores.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                Text("No se encontraron resultados para \"$query\"")
+                Text(stringResource(R.string.search_no_results, query))
             }
         } else {
             Column(
@@ -132,7 +134,7 @@ fun SearchScreen(
                 ) {
                     if (products.isNotEmpty()) {
                         item {
-                            Text("Productos", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.search_products_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         }
                         items(products) { product ->
                             SearchItem(
@@ -148,7 +150,7 @@ fun SearchScreen(
                     if (stores.isNotEmpty()) {
                         item {
                             Spacer(Modifier.height(8.dp))
-                            Text("Locales", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.search_stores_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         }
                         items(stores) { store ->
                             SearchItem(

@@ -20,7 +20,7 @@ sealed class SyncState {
     object Idle : SyncState()
     object Syncing : SyncState()
     data class Success(val result: SyncManager.SyncResult) : SyncState()
-    data class Error(val message: String) : SyncState()
+    data class Error(val message: String?) : SyncState()
 }
 
 sealed class DiagnosticState {
@@ -63,7 +63,7 @@ class SettingsViewModel(
                     SyncState.Error(result.errors.joinToString("\n"))
                 }
             } catch (e: Exception) {
-                _syncState.value = SyncState.Error(e.message ?: "Error desconocido")
+                _syncState.value = SyncState.Error(e.message)
             }
         }
     }

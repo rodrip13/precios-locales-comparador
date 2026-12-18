@@ -1,5 +1,203 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">ComparaPreciosRodriP</string>
     <string name="splash_tagline">Compará mejor. Elegí más rápido.</string>
     <string name="splash_loading">Preparando tu catálogo local…</string>
+
+    <!-- ═══ Acciones comunes ═══════════════════════════════════════════════ -->
+    <string name="action_cancel">Cancelar</string>
+    <string name="action_save">Guardar</string>
+    <string name="action_delete">Borrar</string>
+    <string name="action_edit">Editar</string>
+    <string name="action_undo">Deshacer</string>
+    <string name="action_camera">Cámara</string>
+    <string name="action_gallery">Galería</string>
+    <string name="action_verify_config">Verificar configuración</string>
+
+    <!-- ═══ Descripciones accesibles (solo donde NO hay texto visible) ════ -->
+    <!-- Si el elemento ya muestra texto, el contentDescription va en null: si no,
+         TalkBack lee la etiqueta dos veces ("Leche, botón, Leche, botón"). -->
+    <string name="cd_back">Volver</string>
+    <string name="cd_delete">Eliminar</string>
+    <string name="cd_edit">Editar</string>
+    <string name="cd_scan">Escanear</string>
+    <string name="cd_add_product">Agregar Producto</string>
+    <string name="cd_manage_zones">Gestionar zonas</string>
+    <string name="cd_options">Opciones</string>
+    <string name="cd_clear_filter">Quitar filtro</string>
+    <string name="cd_edit_product">Editar producto</string>
+    <string name="cd_compare_stores">Comparar con otros locales</string>
+
+    <!-- ═══ Navegación inferior ════════════════════════════════════════════ -->
+    <string name="nav_stores">Locales</string>
+    <string name="nav_search">Buscar</string>
+    <string name="nav_settings">Ajustes</string>
+
+    <!-- ═══ Lista de locales ═══════════════════════════════════════════════ -->
+    <string name="store_list_title">Locales</string>
+    <string name="store_list_empty">No hay locales registrados</string>
+    <string name="store_list_empty_hint">Toca el botón + para agregar uno</string>
+    <string name="store_list_delete_title">Borrar local</string>
+    <string name="store_list_delete_confirm">¿Borrar \"%1$s\"?</string>
+    <string name="store_list_delete_counting">Contando los precios registrados…</string>
+    <string name="store_list_delete_no_prices">Este local no tiene precios registrados.</string>
+    <string name="store_list_delete_keeps">Los productos quedan guardados, pero sin precio en %1$s.</string>
+    <string name="store_list_delete_irreversible">Esta acción no se puede deshacer.</string>
+    <string name="store_list_zone">📍 %1$s</string>
+    <string name="store_list_distance">🚶 %1$s</string>
+    <string name="store_filter_near_me">Cerca de mí</string>
+    <string name="store_filter_sheet_title">Zonas activas</string>
+    <string name="store_filter_all_departments">Mostrando todos los departamentos</string>
+    <string name="store_filter_showing">Mostrando %1$d de %2$d departamentos</string>
+    <string name="store_filter_all_zones">Todas las zonas</string>
+    <string name="store_filter_hint">Desmarcá un departamento para excluirlo de la lista.</string>
+    <plurals name="store_filter_zones">
+        <item quantity="one">%1$d zona</item>
+        <item quantity="other">%1$d zonas</item>
+    </plurals>
+    <plurals name="store_list_delete_prices">
+        <item quantity="one">Se borra el precio de %1$d producto de este local.</item>
+        <item quantity="other">Se borran los precios de %1$d productos de este local.</item>
+    </plurals>
+
+    <!-- ═══ Alta / edición de local ═══════════════════════════════════════ -->
+    <string name="store_new_title">Nuevo Local</string>
+    <string name="store_edit_title">Editar Local</string>
+    <string name="store_field_name">Nombre del Local *</string>
+    <string name="store_field_address">Dirección</string>
+    <string name="store_field_hours">Horarios (ej: 09:00 - 20:00)</string>
+    <string name="store_field_department">Departamento *</string>
+    <string name="store_field_locality">Localidad</string>
+    <string name="store_field_custom_locality">Nombre de la localidad</string>
+    <string name="store_custom_locality_placeholder">Ej: Villa San Rafael</string>
+    <string name="store_gps_title">Ubicación GPS</string>
+    <string name="store_gps_button">Obtener GPS</string>
+    <string name="store_gps_lat">Lat: %1$s</string>
+    <string name="store_gps_lon">Lon: %1$s</string>
+    <string name="store_gps_coords">%1$s, %2$s</string>
+    <string name="store_gps_no_coords">Sin coordenadas</string>
+    <string name="store_duplicate_title">Local ya existe localmente</string>
+    <string name="store_duplicate_found">Se encontró un local similar a %1$s de distancia:</string>
+    <string name="store_duplicate_name">📍 %1$s</string>
+    <string name="action_use_existing">Usar este local</string>
+    <string name="action_create_anyway">Crear de todas formas</string>
+
+    <!-- ═══ Lista de products ════════════════════════════════════════════ -->
+    <string name="product_list_title">Productos - %1$s</string>
+    <string name="product_list_empty">No hay productos en este local</string>
+    <string name="product_list_empty_hint">Toca el botón + para agregar uno</string>
+    <string name="product_list_delete_title">Borrar producto</string>
+    <string name="product_list_delete_confirm">¿Borrar \"%1$s\" de %2$s?</string>
+    <string name="product_list_delete_counting">Contando los precios registrados…</string>
+    <string name="product_list_delete_no_prices">Este producto no tiene precios registrados en este local.</string>
+    <string name="product_list_delete_completely">El producto se borra por completo: no tiene precios en ningún otro local.</string>
+    <plurals name="product_list_delete_records">
+        <item quantity="one">Se borra %1$d registro de precio de este local.</item>
+        <item quantity="other">Se borran %1$d registros de precio de este local.</item>
+    </plurals>
+    <plurals name="product_list_delete_keeps">
+        <item quantity="one">El producto se mantiene en el %1$d local donde todavía tiene precio.</item>
+        <item quantity="other">El producto se mantiene en los %1$d locales donde todavía tiene precio.</item>
+    </plurals>
+
+    <!-- ═══ Alta / edición de producto ═════════════════════════════════════ -->
+    <string name="product_new_title">Nuevo Producto</string>
+    <string name="product_edit_title">Editar Producto</string>
+    <string name="product_save">Guardar</string>
+    <string name="product_save_processing">Procesando…</string>
+    <string name="product_missing_name_store">Completá el nombre y elegí el local comercial</string>
+    <string name="product_photo_dialog_title">Elegir imagen</string>
+    <string name="product_photo_take">Tocar para tomar foto</string>
+    <string name="product_from_cloud">Datos cargados desde la nube · Solo falta el precio y el local</string>
+    <string name="product_offline">Sin conexión: no se pudo verificar el producto en la nube</string>
+    <string name="product_not_found">Ese producto no está en el catálogo de la nube</string>
+    <string name="product_offline_suggestions">Sin conexión: se muestran solo los productos guardados en el teléfono</string>
+    <string name="product_cloud_badge">Nube</string>
+    <string name="product_field_store">Local Comercial</string>
+    <string name="product_store_placeholder">Seleccionar Local</string>
+    <string name="product_field_name">Nombre del Producto</string>
+    <string name="product_field_barcode">Código de Barras</string>
+    <string name="product_field_weight">Peso / Cantidad (ej: 1kg, 500ml)</string>
+    <string name="product_field_price">Precio actual</string>
+    <string name="price_amount">$ %1$s</string>
+    <string name="price_prefix">"$ "</string>
+
+    <!-- ═══ Errores de validación del precio ══════════════════════════════ -->
+    <string name="error_price_empty">Ingresá el precio</string>
+    <string name="error_price_invalid">Precio inválido. Ej: 1.500,50</string>
+    <string name="error_price_not_positive">El precio debe ser mayor a 0</string>
+
+    <!-- ═══ Errores al guardar un producto ═══════════════════════════════ -->
+    <string name="error_product_name_required">El nombre del producto es obligatorio</string>
+    <string name="error_product_price_required">El precio debe ser mayor a 0</string>
+    <string name="error_product_store_required">Elegí el local comercial</string>
+    <string name="error_product_barcode_exists">El código de barras %1$s ya lo tiene el producto \"%2$s\"</string>
+    <string name="error_product_barcode_foreign">Ese código de barras ya pertenece a otro producto</string>
+    <string name="error_product_save_failed">No se pudo guardar el producto</string>
+    <string name="error_unknown">Error desconocido</string>
+
+    <!-- ═══ Búsqueda ═══════════════════════════════════════════════════════ -->
+    <string name="search_placeholder">Buscar productos o locales…</string>
+    <string name="search_hint">Ingresa un nombre o código de barras</string>
+    <string name="search_no_results">No se encontraron resultados para \"%1$s\"</string>
+    <string name="search_products_title">Productos</string>
+    <string name="search_stores_title">Locales</string>
+
+    <!-- ═══ Comparar precios ══════════════════════════════════════════════ -->
+    <string name="comparison_title">Comparar Precios</string>
+    <string name="comparison_no_records">No hay registros de precios para este producto.</string>
+    <string name="comparison_availability">Disponibilidad en locales</string>
+    <string name="comparison_barcode">Código: %1$s</string>
+    <string name="comparison_best_price">¡MEJOR PRECIO!</string>
+    <string name="comparison_updated">Actualizado: %1$s</string>
+    <string name="comparison_stale">Precio desactualizado (%1$s)</string>
+    <string name="comparison_view_history">Ver historial</string>
+
+    <!-- ═══ Historial de precios ═══════════════════════════════════════════ -->
+    <string name="history_title">Historial de Precios</string>
+    <string name="history_at_store">en %1$s</string>
+    <string name="history_records_count">Registros (%1$d)</string>
+    <string name="history_empty">No hay registros para este período</string>
+    <string name="history_record_deleted">Registro eliminado</string>
+    <string name="history_stats_title">Resumen estadístico</string>
+    <string name="history_stat_min">Mínimo</string>
+    <string name="history_stat_avg">Promedio</string>
+    <string name="history_stat_max">Máximo</string>
+    <string name="history_trend_up">El precio subió %1$s desde el primer registro</string>
+    <string name="history_trend_down">El precio bajó %1$s desde el primer registro</string>
+    <string name="history_trend_stable">El precio se mantuvo estable</string>
+    <string name="history_chart_title">Evolución de precios</string>
+    <string name="history_variation_up">▲ %1$.1f%% respecto al anterior</string>
+    <string name="history_variation_down">▼ %1$.1f%% respecto al anterior</string>
+    <string name="history_period_7_days">7 días</string>
+    <string name="history_period_1_month">1 mes</string>
+    <string name="history_period_3_months">3 meses</string>
+    <string name="history_period_all">Todo</string>
+
+    <!-- ═══ Ajustes ════════════════════════════════════════════════════════ -->
+    <string name="settings_title">Ajustes</string>
+    <string name="settings_appearance">Apariencia</string>
+    <string name="theme_light">Claro</string>
+    <string name="theme_dark">Oscuro</string>
+    <string name="theme_system">Sistema</string>
+    <string name="settings_sync_title">Sincronización de catálogo</string>
+    <string name="settings_sync_description">Sincroniza el catálogo de productos con la nube. Los precios y locales siempre son privados.</string>
+    <string name="settings_sync_pushed">⬆️ %1$d subidos</string>
+    <string name="settings_sync_pulled">☁️ %1$d recibidos</string>
+    <string name="settings_sync_duplicates">⚠️ %1$d duplicados</string>
+    <string name="settings_sync_all_good">✅ Todo al día</string>
+    <string name="settings_sync_error">❌ %1$s</string>
+    <string name="settings_sync_last">Última sincronización: %1$s</string>
+    <string name="settings_syncing">Sincronizando…</string>
+    <string name="action_sync_now">Sincronizar ahora</string>
+    <string name="settings_export_title">Exportar Datos</string>
+    <string name="settings_export_csv">Exportar a CSV</string>
+    <string name="settings_export_description">Comparte tus datos de precios en formato CSV</string>
+    <string name="settings_share_csv">Compartir CSV</string>
+    <string name="settings_no_data_to_export">No hay datos para exportar</string>
+    <string name="settings_diagnostic_title">Diagnóstico</string>
+    <string name="settings_diagnostic_description">Verifica que Firebase y Cloudinary estén correctamente configurados.</string>
+    <string name="settings_diagnostic_running">Verificando servicios…</string>
+    <string name="settings_diagnostic_verifying">Verificando…</string>
+    <string name="settings_version">ComparaPreciosRodriP v1.0</string>
 </resources>

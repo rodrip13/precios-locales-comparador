@@ -5,11 +5,13 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.rodrip.precioslocales.comparador.R
 
-sealed class Screen(val route: String, val title: String? = null, val icon: ImageVector? = null) {
-    object Stores : Screen("stores", "Locales", Icons.Rounded.Storefront)
-    object Search : Screen("search", "Buscar", Icons.Rounded.Search)
-    object Settings : Screen("settings", "Ajustes", Icons.Rounded.Settings)
+// Las etiquetas son ids de recursos: el texto sale de strings.xml.
+sealed class Screen(val route: String, val titleRes: Int? = null, val icon: ImageVector? = null) {
+    object Stores : Screen("stores", R.string.nav_stores, Icons.Rounded.Storefront)
+    object Search : Screen("search", R.string.nav_search, Icons.Rounded.Search)
+    object Settings : Screen("settings", R.string.nav_settings, Icons.Rounded.Settings)
     
     object AddEditStore : Screen("add_edit_store?storeId={storeId}") {
         fun createRoute(storeId: Long? = null) = if (storeId != null) "add_edit_store?storeId=$storeId" else "add_edit_store"

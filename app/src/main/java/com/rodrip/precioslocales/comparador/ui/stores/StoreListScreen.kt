@@ -19,10 +19,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
+import com.rodrip.precioslocales.comparador.R
 import com.rodrip.precioslocales.comparador.data.local.entity.LocalComercial
 import com.rodrip.precioslocales.comparador.data.local.model.ProductWithPrice
 import com.rodrip.precioslocales.comparador.data.model.UruguayGeo
@@ -59,25 +62,28 @@ fun StoreListScreen(
         val cantidadProductos = productos?.size
         AlertDialog(
             onDismissRequest = { storeToDelete = null },
-            title = { Text("Borrar local") },
+            title = { Text(stringResource(R.string.store_list_delete_title)) },
             text = {
                 Column {
-                    Text("¿Borrar \"${store.name}\"?")
+                    Text(stringResource(R.string.store_list_delete_confirm, store.name))
                     Spacer(Modifier.height(8.dp))
                     Text(
                         when {
-                            cantidadProductos == null -> "Contando los precios registrados..."
-                            cantidadProductos == 0 -> "Este local no tiene precios registrados."
-                            cantidadProductos == 1 -> "Se borra el precio de 1 producto de este local."
-                            else -> "Se borran los precios de $cantidadProductos productos de este local."
+                            cantidadProductos == null -> stringResource(R.string.store_list_delete_counting)
+                            cantidadProductos == 0 -> stringResource(R.string.store_list_delete_no_prices)
+                            else -> pluralStringResource(
+                                R.plurals.store_list_delete_prices,
+                                cantidadProductos,
+                                cantidadProductos
+                            )
                         }
                     )
                     Text(
-                        "Los productos quedan guardados, pero sin precio en ${store.name}.",
+                        stringResource(R.string.store_list_delete_keeps, store.name),
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text(
-                        "Esta acción no se puede deshacer.",
+                        stringResource(R.string.store_list_delete_irreversible),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
                     )
@@ -90,10 +96,10 @@ fun StoreListScreen(
                         storeToDelete = null
                     },
                     enabled = productos != null
-                ) { Text("Borrar") }
+                ) { Text(stringResource(R.string.action_delete)) }
             },
             dismissButton = {
-                TextButton(onClick = { storeToDelete = null }) { Text("Cancelar") }
+                TextButton(onClick = { storeToDelete = null }) { Text(stringResource(R.string.action_cancel)) }
             }
         )
     }
@@ -122,7 +128,7 @@ fun StoreListScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Locales") },
+                title = { Text(stringResource(R.string.store_list_title)) },
                 actions = {
                     // Badge con cantidad de departamentos activos
                     BadgedBox(
@@ -132,7 +138,7 @@ fun StoreListScreen(
                         }
                     ) {
                         IconButton(onClick = { showDeptSheet = true }) {
-                            Icon(Icons.Rounded.FilterList, contentDescription = "Gestionar zonas")
+                            Icon(Icons.Rounded.FilterList, contentDescription = stringResource(R.string.cd_manage_zones))
                         }
                     }
                 }
@@ -141,16 +147,16 @@ fun StoreListScreen(
         floatingActionButton = {
             Box {
                 FloatingActionButton(onClick = { showFabMenu = true }) {
-                    Icon(Icons.Rounded.Add, contentDescription = "Opciones")
+                    Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.cd_options))
                 }
                 DropdownMenu(expanded = showFabMenu, onDismissRequest = { showFabMenu = false }) {
                     DropdownMenuItem(
-                        text = { Text("Nuevo Local") },
+                        text = { Text(stringResource(R.string.store_new_title)) },
                         onClick = { showFabMenu = false; onAddStore() },
                         leadingIcon = { Icon(Icons.Rounded.Storefront, null) }
                     )
                     DropdownMenuItem(
-                        text = { Text("Nuevo Producto") },
+                        text = { Text(stringResource(R.string.product_new_title)) },
                         onClick = { showFabMenu = false; onAddProduct() },
                         leadingIcon = { Icon(Icons.Rounded.Inventory, null) }
                     )
@@ -184,7 +190,7 @@ fun StoreListScreen(
                             )
                         }
                     },
-                    label = { Text("Cerca de mí") },
+                    label = { Text(stringResource(R.string.store_filter_near_me)) },
                     leadingIcon = {
                         Icon(
                             if (sortByDistance) Icons.Rounded.LocationOn else Icons.Rounded.LocationSearching,
@@ -200,10 +206,14 @@ fun StoreListScreen(
                         label = {
                             Text(
                                 if (activeDepartments.size == 1) activeDepartments.first()
-                                else "${activeDepartments.size} zonas"
+                                else pluralStringResource(
+                                    R.plurals.store_filter_zones,
+                                    activeDepartments.size,
+                                    activeDepartments.size
+                                )
                             )
                         },
-                        trailingIcon = { Icon(Icons.Rounded.Close, contentDescription = "Quitar filtro", modifier = Modifier.size(14.dp).clickable { /* clear from VM */ }) }
+                        trailingIcon = { Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.cd_clear_filter), modifier = Modifier.size(14.dp).clickable { /* clear from VM */ }) }
                     )
                 }
             }
@@ -217,8 +227,8 @@ fun StoreListScreen(
                             tint = MaterialTheme.colorScheme.secondary
                         )
                         Spacer(Modifier.height(16.dp))
-                        Text("No hay locales registrados", style = MaterialTheme.typography.bodyLarge)
-                        Text("Toca el botón + para agregar uno", style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(R.string.store_list_empty), style = MaterialTheme.typography.bodyLarge)
+                        Text(stringResource(R.string.store_list_empty_hint), style = MaterialTheme.typography.bodySmall)
                     }
                 }
             } else {
@@ -276,7 +286,7 @@ fun StoreItem(
                 if (store.department.isNotEmpty() || store.localidad.isNotEmpty()) {
                     val zona = listOf(store.localidad, store.department).filter { it.isNotEmpty() }.joinToString(", ")
                     Text(
-                        "📍 $zona",
+                        stringResource(R.string.store_list_zone, zona),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -284,12 +294,12 @@ fun StoreItem(
                 if (store.hours.isNotEmpty())
                     Text(store.hours, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                 if (distanceText != null)
-                    Text("🚶 $distanceText", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
+                    Text(stringResource(R.string.store_list_distance, distanceText), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
             }
             Row {
-                TextButton(onClick = onEdit) { Text("Editar") }
+                TextButton(onClick = onEdit) { Text(stringResource(R.string.action_edit)) }
                 IconButton(onClick = onDelete) {
-                    Icon(Icons.Rounded.Delete, contentDescription = "Eliminar", tint = MaterialTheme.colorScheme.error)
+                    Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.cd_delete), tint = MaterialTheme.colorScheme.error)
                 }
             }
         }
@@ -315,13 +325,17 @@ private fun DepartmentFilterSheet(
                 .padding(bottom = 32.dp)
         ) {
             Text(
-                "Zonas activas",
+                stringResource(R.string.store_filter_sheet_title),
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.padding(bottom = 4.dp)
             )
             Text(
-                if (activeDepartments.isEmpty()) "Mostrando todos los departamentos"
-                else "Mostrando ${activeDepartments.size} de ${UruguayGeo.getDepartmentNames().size} departamentos",
+                if (activeDepartments.isEmpty()) stringResource(R.string.store_filter_all_departments)
+                else stringResource(
+                    R.string.store_filter_showing,
+                    activeDepartments.size,
+                    UruguayGeo.getDepartmentNames().size
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -341,12 +355,12 @@ private fun DepartmentFilterSheet(
                     onClick = { onShowAll() }
                 )
                 Spacer(Modifier.width(8.dp))
-                Text("Todas las zonas", style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.store_filter_all_zones), style = MaterialTheme.typography.bodyMedium)
             }
 
             if (activeDepartments.isNotEmpty()) {
                 Text(
-                    "Desmarcá un departamento para excluirlo de la lista.",
+                    stringResource(R.string.store_filter_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 4.dp)

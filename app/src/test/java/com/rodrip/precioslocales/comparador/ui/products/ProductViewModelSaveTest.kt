@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.rodrip.precioslocales.comparador.data.local.AppDatabase
 import com.rodrip.precioslocales.comparador.data.local.entity.LocalComercial
 import com.rodrip.precioslocales.comparador.data.local.entity.Producto
+import com.rodrip.precioslocales.comparador.ui.UiMessage
 import com.rodrip.precioslocales.comparador.data.local.entity.RegistroPrecio
 import com.rodrip.precioslocales.comparador.data.repository.MainRepository
 import kotlinx.coroutines.Dispatchers
@@ -98,7 +99,7 @@ class ProductViewModelSaveTest {
         )
 
         val viewModel = ProductViewModel(repository)
-        var error: String? = null
+        var error: UiMessage? = null
         var guardado = false
         viewModel.saveProductWithPrice(
             storeId = storeId,
@@ -151,7 +152,7 @@ class ProductViewModelSaveTest {
         )
 
         val viewModel = ProductViewModel(repository)
-        var error: String? = null
+        var error: UiMessage? = null
         var guardado = false
         viewModel.saveProductWithPrice(
             storeId = storeId,
@@ -219,7 +220,7 @@ class ProductViewModelSaveTest {
         )
 
         val viewModel = ProductViewModel(repository)
-        var error: String? = null
+        var error: UiMessage? = null
         var guardado = false
         viewModel.saveProductWithPrice(
             storeId = storeId,
@@ -236,7 +237,7 @@ class ProductViewModelSaveTest {
 
         assertFalse("no se debe guardar cuando el barcode está en uso", guardado)
         assertNotNull("tiene que reportar el error", error)
-        assertTrue("el error tiene que mencionar el barcode: $error", error!!.contains("111"))
+        assertTrue("el error tiene que mencionar el barcode: $error", error!!.args.contains("111"))
 
         // No se guardó ni el producto (sigue con su nombre y su barcode) ni el precio.
         val sinCambios = db.productoDao().getProductById(id)
