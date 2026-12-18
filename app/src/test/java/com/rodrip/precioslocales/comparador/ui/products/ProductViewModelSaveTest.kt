@@ -3,6 +3,7 @@ package com.rodrip.precioslocales.comparador.ui.products
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.rodrip.precioslocales.comparador.R
 import com.rodrip.precioslocales.comparador.data.local.AppDatabase
 import com.rodrip.precioslocales.comparador.data.local.entity.LocalComercial
 import com.rodrip.precioslocales.comparador.data.local.entity.Producto
@@ -250,5 +251,103 @@ class ProductViewModelSaveTest {
         // Y el producto dueño del barcode tampoco se tocó.
         val dueno = db.productoDao().getProductByBarcode("111")
         assertEquals("Leche de otro lado", dueno?.name)
+    }
+
+    // ────────────────────────────────────────────────────────────────────────────
+    // 4) Precio negativo: se reporta el error y NO se guarda nada
+    // ────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun precio_negativo_reporta_el_error_y_no_guarda_nada() = runTest {
+        val storeId = crearLocal()
+        val id = db.productoDao().insertProduct(
+            Producto(
+                barcode = "111",
+                name = "Leche",
+                weightQuantity = "1L",
+                photoUri = "file:///local/leche.jpg"
+            )
+        )
+
+        val viewModel = ProductViewModel(repository)
+        var error: UiMessage? = null
+        var guardado = false
+        viewModel.saveProductWithPrice(
+            storeId = storeId,
+            productId = id,
+            barcode = "111",
+            name = "Leche editada",
+            weightQuantity = "1L",
+            photoUri = "file:///local/leche.jpg",
+            price = -5.0,
+            onError = { error = it },
+            onSuccess = { guardado = true }
+        )
+        advanceUntilIdle()
+
+        assertFalse("no se debe guardar con precio negativo", guardado)
+        assertNotNull("tiene que reportar el error", error)
+        assertEquals(R.string.error_product_price_required, error!!.resId)
+
+        // No se guardó ningún registro de precio.
+        assertEquals(
+            "un precio negativo no puede sumar una fila al historial",
+            0,
+            db.registroPrecioDao().getPriceHistoryForProduct(id).first().size
+        )
+        // Y el producto no cambió.
+        val sinCambios = db.productoDao().getProductById(id)
+        assertEquals("Leche", sinCambios?.name)
+        assertEquals("111", sinCambios?.barcode)
+    }
+
+    // ────────────────────────────────────────────────────────────────────────────
+    // 5) Coma decimal: el precio se guarda EXACTO, sin redondear
+    // ────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun precio_con_coma_decimal_se_guarda_exacto_sin_redondear() = runTest {
+        val storeId = crearLocal()
+        val id = db.productoDao().insertProduct(
+            Producto(
+                barcode = "111",
+                name = "Leche",
+                weightQuantity = "1L",
+                photoUri = "file:///local/leche.jpg"
+            )
+        )
+
+        // Es lo que sale de parsear "25,50" con coma decimal (teclado es-UY).
+        val precio = parsePriceInput("25,50")!!
+        assertEquals(25.5, precio, 0.0)
+
+        val viewModel = ProductViewModel(repository)
+        var error: UiMessage? = null
+        var guardado = false
+        viewModel.saveProductWithPrice(
+            storeId = storeId,
+            productId = id,
+            barcode = "111",
+            name = "Leche",
+            weightQuantity = "1L",
+            photoUri = "file:///local/leche.jpg",
+            price = precio,
+            onError = { error = it },
+            onSuccess = { guardado = true }
+        )
+        advanceUntilIdle()
+
+        assertTrue("no debería haber error: $error", guardado)
+        assertEquals(null, error)
+
+        val registros = db.registroPrecioDao()
+            .getPriceHistoryForProductAtStore(id, storeId).first()
+        assertEquals("tiene que quedar un solo registro en el historial", 1, registros.size)
+
+        val registro = registros.first()
+        assertEquals(25.5, registro.price, 0.0)
+        // Y no se redondeó ni a 25 ni a 26.
+        assertTrue("el precio no se puede redondear a 25", registro.price != 25.0)
+        assertTrue("el precio no se puede redondear a 26", registro.price != 26.0)
     }
 }
