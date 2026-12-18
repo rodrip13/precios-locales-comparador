@@ -2,12 +2,12 @@ package com.rodrip.precioslocales.comparador.data.sync
 
 import android.content.Context
 import android.util.Log
-import com.rodrip.precioslocales.comparador.data.local.SyncPreferences
+import com.rodrip.precioslocales.comparador.data.local.SyncWatermarkStore
 import com.rodrip.precioslocales.comparador.data.local.dao.ProductoDao
 import com.rodrip.precioslocales.comparador.data.local.entity.Producto
 import com.rodrip.precioslocales.comparador.data.remote.AnonymousAuthManager
-import com.rodrip.precioslocales.comparador.data.remote.RemoteProductDataSource
-import com.rodrip.precioslocales.comparador.data.remote.RemoteProductDataSource.PushResult
+import com.rodrip.precioslocales.comparador.data.remote.PushResult
+import com.rodrip.precioslocales.comparador.data.remote.RemoteProductSource
 import com.rodrip.precioslocales.comparador.data.util.ImageCompressor
 
 /**
@@ -19,12 +19,17 @@ import com.rodrip.precioslocales.comparador.data.util.ImageCompressor
  * FASE 3   – REPARACIÓN de fotos locales faltantes.
  *
  * Los locales comerciales NUNCA se sincronizan: no salen del teléfono (issue #1).
+ *
+ * Las dependencias remotas (origen de datos y marca de sync) son interfaces y
+ * la sesión se pide por un proveedor inyectable: así la sync se puede testear
+ * con fakes, sin Firebase (issue #13).
  */
 class SyncManager(
     private val context: Context,
     private val productoDao: ProductoDao,
-    private val remoteDataSource: RemoteProductDataSource,
-    private val syncPreferences: SyncPreferences
+    private val remoteDataSource: RemoteProductSource,
+    private val syncPreferences: SyncWatermarkStore,
+    private val authProvider: suspend () -> String = { AnonymousAuthManager.ensureSignedIn() }
 ) {
     private val TAG = "SyncManager"
 
@@ -40,7 +45,7 @@ class SyncManager(
     suspend fun sync(): SyncResult {
         Log.d(TAG, "Iniciando proceso de sincronización...")
         val uid = try {
-            AnonymousAuthManager.ensureSignedIn()
+            authProvider()
         } catch (e: Exception) {
             Log.e(TAG, "Error de autenticación: ${e.message}")
             return SyncResult(errors = listOf("Sin conexión o error de autenticación: ${e.message}"))
