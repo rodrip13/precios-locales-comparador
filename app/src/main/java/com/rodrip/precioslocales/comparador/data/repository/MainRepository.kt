@@ -291,6 +291,18 @@ class MainRepository(
     private suspend fun withLocalPhoto(product: Producto): Producto {
         val photoUri = product.photoUri
         if (photoUri != null) {
+            // Una foto de galería (`content://`) es un permiso revocable que no
+            // sobrevive al reinicio del proceso: persistirla deja la ficha con
+            // una foto rota (#10). Se copia a `filesDir/images` y se guarda esa
+            // ruta; si la copia falla, se guarda sin foto. El `content://`
+            // nunca llega a la base.
+            if (photoUri.startsWith("content://")) {
+                val local = ImageCompressor.preparePhotoForSave(context, Uri.parse(photoUri))
+                if (local == null) {
+                    Log.w(TAG, "No se pudo copiar la foto de galería: se guarda sin foto")
+                }
+                return product.copy(photoUri = local)
+            }
             // Ya tiene foto local. Solo se normaliza el caso de que sea una URL.
             if (!photoUri.startsWith("http://") && !photoUri.startsWith("https://")) return product
             val local = ImageCompressor.downloadAndSave(context, photoUri) ?: return product
@@ -301,6 +313,7 @@ class MainRepository(
         val local = ImageCompressor.downloadAndSave(context, remotePhotoUrl) ?: return product
         return product.copy(photoUri = local)
     }
+
     suspend fun deleteProduct(product: Producto) = productDao.deleteProduct(product)
 
     // ── Price operations ──────────────────────────────────────────────────────

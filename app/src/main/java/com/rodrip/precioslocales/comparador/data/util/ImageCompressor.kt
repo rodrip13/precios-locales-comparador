@@ -11,6 +11,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.util.UUID
 
 /**
@@ -96,14 +97,22 @@ object ImageCompressor {
      * La compresión va en I/O: es la parte pesada.
      */
     suspend fun saveBitmap(context: Context, bitmap: Bitmap): String? = withContext(Dispatchers.IO) {
+        val file = File(imagesDir(context), "prod_${UUID.randomUUID()}.jpg")
         try {
-            val file = File(imagesDir(context), "prod_${UUID.randomUUID()}.jpg")
-            FileOutputStream(file).use { out ->
+            val ok = FileOutputStream(file).use { out ->
                 bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
+            }
+            if (!ok) {
+                // El archivo quedó vacío: no sirve de nada y sería un huérfano.
+                runCatching { file.delete() }
+                return@withContext null
             }
             file.absolutePath
         } catch (e: Exception) {
             Log.e(TAG, "Error guardando la imagen recortada: ${e.message}")
+            // Se borra el archivo a medio guardar: si no, queda un huérfano en
+            // la carpeta de imágenes.
+            runCatching { file.delete() }
             null
         }
     }
@@ -114,18 +123,72 @@ object ImageCompressor {
      * puede perder, y la original tampoco puede quedar en la caché.
      */
     suspend fun copyOriginal(context: Context, uri: Uri): String? = withContext(Dispatchers.IO) {
+        val file = File(imagesDir(context), "prod_${UUID.randomUUID()}.jpg")
         try {
-            val file = File(imagesDir(context), "prod_${UUID.randomUUID()}.jpg")
-            context.contentResolver.openInputStream(uri)?.use { input ->
+            // Si el resolver no puede abrir la foto (permiso revocado, archivo
+            // borrado) no se crea ningún archivo.
+            val input = context.contentResolver.openInputStream(uri) ?: return@withContext null
+            input.use { inputStream ->
                 file.outputStream().use { output ->
-                    input.copyTo(output)
+                    inputStream.copyTo(output)
                 }
-            } ?: return@withContext null
+            }
             file.absolutePath
         } catch (e: Exception) {
             Log.e(TAG, "Error copiando la imagen original: ${e.message}")
+            // Se borra el archivo a medio copiar: si no, queda un huérfano
+            // (vacío o truncado) en la carpeta de imágenes.
+            runCatching { file.delete() }
             null
         }
+    }
+
+    /**
+     * Deja la foto lista para guardarse y devuelve EXACTAMENTE el valor que se
+     * persiste en `photoUri` (#10).
+     *
+     * Garantía: nunca devuelve un `content://` de galería ni una URL. Si la
+     * copia falla devuelve null y el producto se guarda sin foto: un
+     * `content://` es un permiso revocable que no sobrevive al reinicio del
+     * proceso, así que persistirlo deja la ficha con la foto rota.
+     *
+     * La copia va en I/O (es la parte pesada).
+     */
+    suspend fun preparePhotoForSave(context: Context, sourceUri: Uri): String? {
+        val copied = copyOriginal(context, sourceUri) ?: return null
+        if (!isLocalImageFile(context, copied)) {
+            Log.w(TAG, "La copia de la foto quedó fuera de filesDir/images: $copied")
+            return null
+        }
+        return copied
+    }
+
+    /**
+     * ¿La ruta apunta a un archivo de la carpeta de imágenes de la app?
+     *
+     * La comparación es por ruta canónica, no por sufijo: un
+     * ".../images/../otro.jpg" no cuela. También rechaza los `content://` de
+     * galería y las URLs: no son archivos propios y no se tocan.
+     */
+    fun isLocalImageFile(context: Context, path: String?): Boolean {
+        val candidate = path?.trim().orEmpty()
+        if (candidate.isEmpty()) return false
+        if (candidate.startsWith("content://") ||
+            candidate.startsWith("http://") ||
+            candidate.startsWith("https://")
+        ) return false
+        val imagesPath = canonicalPath(File(context.filesDir, "images")) ?: return false
+        val filePath = canonicalPath(File(candidate)) ?: return false
+        // La barra final evita que ".../images2/x.jpg" pase por ".../images".
+        return filePath.startsWith(imagesPath + File.separator)
+    }
+
+    /** Ruta canónica del archivo, o null si el sistema no la puede resolver. */
+    private fun canonicalPath(file: File): String? = try {
+        file.canonicalPath
+    } catch (e: IOException) {
+        Log.w(TAG, "No se pudo resolver la ruta canónica de ${file.path}: ${e.message}")
+        null
     }
 
     private fun scaleBitmap(original: Bitmap): Bitmap {
