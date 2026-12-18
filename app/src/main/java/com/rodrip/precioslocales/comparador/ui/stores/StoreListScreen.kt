@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.google.android.gms.location.LocationServices
@@ -213,7 +214,7 @@ fun StoreListScreen(
                                 )
                             )
                         },
-                        trailingIcon = { Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.cd_clear_filter), modifier = Modifier.size(14.dp).clickable { /* clear from VM */ }) }
+                        trailingIcon = { Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.cd_clear_filter), modifier = Modifier.size(14.dp).clickable(role = Role.Button) { /* clear from VM */ }) }
                     )
                 }
             }
@@ -271,7 +272,7 @@ fun StoreItem(
     onDelete: () -> Unit
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick, role = Role.Button),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
         Row(
@@ -346,7 +347,7 @@ private fun DepartmentFilterSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { onShowAll() }
+                    .clickable(role = Role.RadioButton) { onShowAll() }
                     .padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -376,7 +377,7 @@ private fun DepartmentFilterSheet(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onToggle(dept) }
+                            .clickable(role = Role.Checkbox) { onToggle(dept) }
                             .padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
