@@ -21,6 +21,17 @@ interface RegistroPrecioDao {
     fun getPriceHistoryForProductAtStore(productId: Long, storeId: Long): Flow<List<RegistroPrecio>>
 
     /**
+     * Registros de precio de un local (#7).
+     *
+     * Al borrar el local, el CASCADE de `price_records.storeId -> stores.id` se lleva
+     * TODOS sus registros de precio: el contador tiene que decir cuántos registros
+     * mueren, no cuántos productos tienen precio. Un local puede tener 3 productos
+     * con 5 registros de precio en total.
+     */
+    @Query("SELECT COUNT(*) FROM price_records WHERE storeId = :storeId")
+    suspend fun countPriceRecordsForStore(storeId: Long): Int
+
+    /**
      * Último precio por local, determinista (#15).
      *
      * Antes se resolvía con `timestamp = (SELECT MAX(timestamp) ...)`: si dos registros del

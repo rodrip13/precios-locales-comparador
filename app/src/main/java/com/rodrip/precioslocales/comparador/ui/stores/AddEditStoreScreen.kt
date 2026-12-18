@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.rodrip.precioslocales.comparador.R
@@ -50,7 +51,7 @@ fun AddEditStoreScreen(
     var departmentExpanded by remember { mutableStateOf(false) }
     var localidadExpanded by remember { mutableStateOf(false) }
 
-    val checkState by viewModel.checkState.collectAsState()
+    val checkState by viewModel.checkState.collectAsStateWithLifecycle()
 
     // Pre-cargar datos al editar
     LaunchedEffect(storeId) {

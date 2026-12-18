@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rodrip.precioslocales.comparador.R
 import com.rodrip.precioslocales.comparador.data.local.entity.LocalComercial
 import com.rodrip.precioslocales.comparador.data.local.entity.Producto
@@ -84,12 +85,16 @@ fun PriceHistoryScreen(
     // ROOT FIX A: remember the StateFlow so it is NOT recreated on every recomposition.
     // Without this, each recompose creates a NEW stateIn() flow whose initialValue = null,
     // causing collectAsState() to reset to null and flash the loading/empty state repeatedly.
+    // El ViewModel además cachea el flow por id: el mismo (producto, local) devuelve
+    // SIEMPRE la misma instancia, así que ni siquiera sin `remember` se rompe (#9).
     val historyFlow = remember(productId, storeId) { viewModel.getPriceHistory(productId, storeId) }
 
     // history is:  null  → still loading (first Room query in flight)
     //              emptyList() → query finished, no records exist
     //              non-empty  → has data
-    val history by historyFlow.collectAsState()
+    // collectAsStateWithLifecycle no acepta `initial`: el valor inicial es el del
+    // StateFlow, que ya nace en null (loading). El flash de "no hay registros" no vuelve.
+    val history by historyFlow.collectAsStateWithLifecycle()
 
     var product by remember { mutableStateOf<Producto?>(null) }
     var store by remember { mutableStateOf<LocalComercial?>(null) }

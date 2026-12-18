@@ -24,13 +24,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.rodrip.precioslocales.comparador.R
 import com.rodrip.precioslocales.comparador.data.local.entity.LocalComercial
-import com.rodrip.precioslocales.comparador.data.local.model.ProductWithPrice
 import com.rodrip.precioslocales.comparador.data.model.UruguayGeo
-import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -42,10 +42,10 @@ fun StoreListScreen(
     onStoreClick: (Long) -> Unit
 ) {
     val context = LocalContext.current
-    val stores by viewModel.stores.collectAsState()
-    val activeDepartments by viewModel.activeDepartments.collectAsState()
-    val sortByDistance by viewModel.sortByDistance.collectAsState()
-    val userLocation by viewModel.userLocation.collectAsState()
+    val stores by viewModel.stores.collectAsStateWithLifecycle()
+    val activeDepartments by viewModel.activeDepartments.collectAsStateWithLifecycle()
+    val sortByDistance by viewModel.sortByDistance.collectAsStateWithLifecycle()
+    val userLocation by viewModel.userLocation.collectAsStateWithLifecycle()
 
     var showFabMenu by remember { mutableStateOf(false) }
     var showDeptSheet by remember { mutableStateOf(false) }
@@ -54,13 +54,16 @@ fun StoreListScreen(
     var storeToDelete by remember { mutableStateOf<LocalComercial?>(null) }
 
     storeToDelete?.let { store ->
-        // Productos con precio en ese local: el borrado se lleva sus registros
-        // por CASCADE, así que primero se cuenta y después se confirma.
-        val productosFlow: Flow<List<ProductWithPrice>?> = remember(store.id) {
-            viewModel.getProductsWithPricesByStore(store.id)
+        // Registros de precio del local: al borrarlo, el CASCADE se lleva TODOS sus
+        // registros de precio, así que primero se cuenta y después se confirma (#7).
+        val registrosFlow: StateFlow<Int?> = remember(store.id) {
+            viewModel.getPriceRecordCountForStore(store.id)
         }
-        val productos by productosFlow.collectAsState(initial = null)
-        val cantidadProductos = productos?.size
+        // collectAsStateWithLifecycle no acepta `initial`: el valor inicial es el del
+        // StateFlow, que ya nace en null (conteo en curso). Por eso el botón de
+        // confirmar sigue deshabilitado hasta que llega el número.
+        val registros by registrosFlow.collectAsStateWithLifecycle()
+        val cantidadRegistros = registros
         AlertDialog(
             onDismissRequest = { storeToDelete = null },
             title = { Text(stringResource(R.string.store_list_delete_title)) },
@@ -70,12 +73,12 @@ fun StoreListScreen(
                     Spacer(Modifier.height(8.dp))
                     Text(
                         when {
-                            cantidadProductos == null -> stringResource(R.string.store_list_delete_counting)
-                            cantidadProductos == 0 -> stringResource(R.string.store_list_delete_no_prices)
+                            cantidadRegistros == null -> stringResource(R.string.store_list_delete_counting)
+                            cantidadRegistros == 0 -> stringResource(R.string.store_list_delete_no_prices)
                             else -> pluralStringResource(
-                                R.plurals.store_list_delete_prices,
-                                cantidadProductos,
-                                cantidadProductos
+                                R.plurals.store_list_delete_records,
+                                cantidadRegistros,
+                                cantidadRegistros
                             )
                         }
                     )
@@ -96,7 +99,7 @@ fun StoreListScreen(
                         viewModel.deleteStore(store)
                         storeToDelete = null
                     },
-                    enabled = productos != null
+                    enabled = cantidadRegistros != null
                 ) { Text(stringResource(R.string.action_delete)) }
             },
             dismissButton = {

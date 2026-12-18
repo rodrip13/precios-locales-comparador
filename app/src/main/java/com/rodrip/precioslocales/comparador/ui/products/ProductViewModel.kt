@@ -34,6 +34,40 @@ import kotlin.math.abs
 /** Tolerancia para comparar precios: evita duplicar filas por ruido de coma flotante. */
 private const val PRICE_EPSILON = 0.001
 
+/** Tope de flows cacheados por tipo (política LRU, ver [FlowCache]). */
+private const val MAX_CACHED_FLOWS = 32
+
+/** Clave del historial de precios: el mismo producto tiene un historial por local. */
+private data class PriceHistoryKey(val productId: Long, val storeId: Long)
+
+/**
+ * Cache de flows por id (issue #9).
+ *
+ * Antes, cada llamada a `getPriceHistory` (y compañía) creaba un StateFlow NUEVO:
+ * si el composable se olvidaba del `remember`, cada recomposición reiniciaba la
+ * suscripción a Room y la pantalla volvía a su estado "cargando" (el flash de
+ * "no hay precios"). Con el cache, el mismo id devuelve SIEMPRE la misma instancia,
+ * así que recomponer no puede crear un flow nuevo ni siquiera sin `remember`.
+ *
+ * Política de tamaño: LRU con un tope de [MAX_CACHED_FLOWS] entradas por tipo.
+ * Cada entrada es un StateFlow con `WhileSubscribed(5000)`: cuando la pantalla se
+ * va, el flujo deja de estar suscrito a Room y lo que queda en el mapa es solo el
+ * objeto. El tope evita que el mapa crezca sin límite si el usuario recorre
+ * muchos locales o productos.
+ */
+private class FlowCache<K : Any, V : Any>(private val maxSize: Int) {
+
+    // accessOrder = true → el orden de acceso es el de uso (LRU).
+    private val flows = object : LinkedHashMap<K, V>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?): Boolean =
+            size > maxSize
+    }
+
+    /** Devuelve el flow cacheado del id o lo crea (una sola vez por id). */
+    @Synchronized
+    fun getOrPut(key: K, create: (K) -> V): V = flows.getOrPut(key) { create(key) }
+}
+
 /** Origen del producto encontrado al escanear un barcode */
 enum class ProductSource { LOCAL, REMOTE, NOT_FOUND, OFFLINE }
 
@@ -51,31 +85,51 @@ class ProductViewModel(private val repository: MainRepository) : ViewModel() {
             initialValue = emptyList()
         )
 
-    fun getProductsWithPricesByStore(storeId: Long): StateFlow<List<ProductWithPrice>> = 
-        repository.getProductsWithPricesByStore(storeId)
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = emptyList()
-        )
+    // ── Flows cacheados por id (issue #9) ───────────────────────────────────
+    //
+    // El mismo id tiene que devolver SIEMPRE el mismo StateFlow. Si no, una
+    // recomposición que se olvide del `remember` crea un flow nuevo, reinicia la
+    // suscripción a Room y vuelve a aparecer el flash de "cargando"/"vacío".
+    private val productsWithPricesByStore =
+        FlowCache<Long, StateFlow<List<ProductWithPrice>>>(MAX_CACHED_FLOWS)
+    private val storesWithPricesForProduct =
+        FlowCache<Long, StateFlow<List<StoreWithPrice>>>(MAX_CACHED_FLOWS)
+    private val priceHistory =
+        FlowCache<PriceHistoryKey, StateFlow<List<RegistroPrecio>?>>(MAX_CACHED_FLOWS)
+    private val productsById =
+        FlowCache<Long, StateFlow<Producto?>>(MAX_CACHED_FLOWS)
+
+    fun getProductsWithPricesByStore(storeId: Long): StateFlow<List<ProductWithPrice>> =
+        productsWithPricesByStore.getOrPut(storeId) {
+            repository.getProductsWithPricesByStore(storeId)
+                .stateIn(
+                    scope = viewModelScope,
+                    started = SharingStarted.WhileSubscribed(5000),
+                    initialValue = emptyList()
+                )
+        }
 
     fun getStoresWithPricesForProduct(productId: Long): StateFlow<List<StoreWithPrice>> =
-        repository.getStoresWithPricesForProduct(productId)
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = emptyList()
-        )
+        storesWithPricesForProduct.getOrPut(productId) {
+            repository.getStoresWithPricesForProduct(productId)
+                .stateIn(
+                    scope = viewModelScope,
+                    started = SharingStarted.WhileSubscribed(5000),
+                    initialValue = emptyList()
+                )
+        }
 
     // initialValue = null → distinguishes "loading" from "truly empty" (emptyList).
     // This prevents the false empty-state flash while Room emits the first result.
     fun getPriceHistory(productId: Long, storeId: Long): StateFlow<List<RegistroPrecio>?> =
-        repository.getPriceHistoryForProductAtStore(productId, storeId)
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = null
-        )
+        priceHistory.getOrPut(PriceHistoryKey(productId, storeId)) {
+            repository.getPriceHistoryForProductAtStore(productId, storeId)
+                .stateIn(
+                    scope = viewModelScope,
+                    started = SharingStarted.WhileSubscribed(5000),
+                    initialValue = null
+                )
+        }
 
     fun searchProducts(query: String): Flow<List<Producto>> = repository.searchProducts(query)
 
@@ -289,12 +343,14 @@ class ProductViewModel(private val repository: MainRepository) : ViewModel() {
     }
 
     suspend fun getProductById(id: Long) = repository.getProductById(id)
-    fun getProductByIdFlow(id: Long): StateFlow<Producto?> = repository.getProductByIdFlow(id)
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000),
-            initialValue = null
-        )
+    fun getProductByIdFlow(id: Long): StateFlow<Producto?> = productsById.getOrPut(id) {
+        repository.getProductByIdFlow(id)
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5000),
+                initialValue = null
+            )
+    }
     suspend fun getStoreById(id: Long) = repository.getStoreById(id)
 
     fun deleteProduct(product: Producto) {
