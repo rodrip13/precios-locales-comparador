@@ -71,6 +71,17 @@ class MainRepository(
     suspend fun updateStore(store: LocalComercial) = storeDao.updateStore(store)
     suspend fun deleteStore(store: LocalComercial) = storeDao.deleteStore(store)
 
+    /**
+     * Registros de precio de un local (#7).
+     *
+     * Al borrar el local, el CASCADE de `price_records.storeId -> stores.id` se lleva
+     * TODOS sus registros de precio: el diálogo de confirmación tiene que decir
+     * cuántos registros mueren, no cuántos productos tienen precio. Un local puede
+     * tener 3 productos con 5 registros de precio en total.
+     */
+    suspend fun countPriceRecordsForStore(storeId: Long): Int =
+        priceDao.countPriceRecordsForStore(storeId)
+
     /** Busca en Room candidatos duplicados dentro de un radio de ~100 m.  */
     suspend fun findNearbyStoresByName(
         name: String,

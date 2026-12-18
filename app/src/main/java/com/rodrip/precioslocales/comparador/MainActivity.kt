@@ -6,9 +6,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.rodrip.precioslocales.comparador.data.local.AppTheme
 import com.rodrip.precioslocales.comparador.ui.settings.SettingsViewModel
 import com.rodrip.precioslocales.comparador.ui.settings.SettingsViewModelFactory
@@ -40,7 +40,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val themeState by settingsViewModel.themeState.collectAsState()
+            val themeState by settingsViewModel.themeState.collectAsStateWithLifecycle()
             
             ComparaPreciosRodriPTheme(appTheme = themeState) {
                 LaunchedEffect(Unit) {

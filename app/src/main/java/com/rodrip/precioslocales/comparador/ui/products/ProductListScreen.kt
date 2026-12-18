@@ -57,12 +57,14 @@ fun ProductListScreen(
     val deleteHistoryFlow: Flow<List<RegistroPrecio>?> = remember(pendingDelete?.id) {
         pendingDelete?.let { viewModel.getPriceHistory(it.id, storeId) } ?: emptyFlow()
     }
-    val deleteHistory by deleteHistoryFlow.collectAsState(initial = null)
+    // El valor inicial null distingue "cargando" de "no hay precios": con
+    // collectAsStateWithLifecycle el valor inicial sigue siendo el del flow.
+    val deleteHistory by deleteHistoryFlow.collectAsStateWithLifecycle(initialValue = null)
 
     val deleteStoresFlow: Flow<List<StoreWithPrice>?> = remember(pendingDelete?.id) {
         pendingDelete?.let { viewModel.getStoresWithPricesForProduct(it.id) } ?: emptyFlow()
     }
-    val deleteStores by deleteStoresFlow.collectAsState(initial = null)
+    val deleteStores by deleteStoresFlow.collectAsStateWithLifecycle(initialValue = null)
 
     LaunchedEffect(storeId) {
         viewModel.getStoreById(storeId)?.let {
