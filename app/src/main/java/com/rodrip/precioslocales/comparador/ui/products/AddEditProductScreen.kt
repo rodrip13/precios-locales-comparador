@@ -191,12 +191,19 @@ fun AddEditProductScreen(
         }
     }
 
+    /**
+     * Deja la foto lista para guardarse: la copia a `filesDir` y, solo en
+     * debug, el recorte del sujeto.
+     *
+     * La segmentación es opcional: ML Kit Subject Segmentation está en beta y
+     * en release está apagada con `BuildConfig.ENABLE_SUBJECT_SEGMENTATION`.
+     * La copia a un archivo propio no lo es. Sin ella la foto queda atada al
+     * URI de la galería o al archivo temporal de la cámara, que son un permiso
+     * revocable y un archivo que no sobrevive al reinicio. Por eso en release
+     * no se recorta, pero la foto igual se copia.
+     */
     fun processSubjectSegmentation(sourceUri: Uri) {
-        // Sin segmentación (release, donde la beta está desactivada): no se
-        // recorta, pero la foto igual se copia a filesDir. Así el release no
-        // queda atado a un URI temporal de la galería o de la cámara, que es
-        // la misma garantía que da ImageCompressor.copyOriginal cuando la
-        // segmentación falla.
+        // Sin segmentación (release): se copia el original y listo.
         val client = segmenter
         if (client == null) {
             // Feedback inmediato: se ve la foto original mientras se copia.
