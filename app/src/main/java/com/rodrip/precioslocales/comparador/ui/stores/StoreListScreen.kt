@@ -24,13 +24,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.rodrip.precioslocales.comparador.R
 import com.rodrip.precioslocales.comparador.data.local.entity.LocalComercial
 import com.rodrip.precioslocales.comparador.data.local.model.ProductWithPrice
 import com.rodrip.precioslocales.comparador.data.model.UruguayGeo
-import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -42,10 +43,10 @@ fun StoreListScreen(
     onStoreClick: (Long) -> Unit
 ) {
     val context = LocalContext.current
-    val stores by viewModel.stores.collectAsState()
-    val activeDepartments by viewModel.activeDepartments.collectAsState()
-    val sortByDistance by viewModel.sortByDistance.collectAsState()
-    val userLocation by viewModel.userLocation.collectAsState()
+    val stores by viewModel.stores.collectAsStateWithLifecycle()
+    val activeDepartments by viewModel.activeDepartments.collectAsStateWithLifecycle()
+    val sortByDistance by viewModel.sortByDistance.collectAsStateWithLifecycle()
+    val userLocation by viewModel.userLocation.collectAsStateWithLifecycle()
 
     var showFabMenu by remember { mutableStateOf(false) }
     var showDeptSheet by remember { mutableStateOf(false) }
@@ -56,10 +57,13 @@ fun StoreListScreen(
     storeToDelete?.let { store ->
         // Productos con precio en ese local: el borrado se lleva sus registros
         // por CASCADE, así que primero se cuenta y después se confirma.
-        val productosFlow: Flow<List<ProductWithPrice>?> = remember(store.id) {
+        val productosFlow: StateFlow<List<ProductWithPrice>?> = remember(store.id) {
             viewModel.getProductsWithPricesByStore(store.id)
         }
-        val productos by productosFlow.collectAsState(initial = null)
+        // collectAsStateWithLifecycle no acepta `initial`: el valor inicial es el del
+        // StateFlow, que ya nace en null (conteo en curso). Por eso el botón de
+        // confirmar sigue deshabilitado hasta que llega el número.
+        val productos by productosFlow.collectAsStateWithLifecycle()
         val cantidadProductos = productos?.size
         AlertDialog(
             onDismissRequest = { storeToDelete = null },

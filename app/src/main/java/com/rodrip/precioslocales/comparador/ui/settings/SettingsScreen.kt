@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.rodrip.precioslocales.comparador.MainApplication
 import com.rodrip.precioslocales.comparador.R
@@ -43,10 +44,12 @@ fun SettingsScreen() {
         )
     )
 
-    val currentTheme by settingsViewModel.themeState.collectAsState()
-    val syncState by settingsViewModel.syncState.collectAsState()
-    val lastSyncedAt by settingsViewModel.lastSyncedAt.collectAsState()
-    val diagnosticState by settingsViewModel.diagnosticState.collectAsState()
+    // Los collectors usan collectAsStateWithLifecycle: la suscripción al StateFlow
+    // se corta cuando la pantalla deja de estar STARTED y se retoma al volver.
+    val currentTheme by settingsViewModel.themeState.collectAsStateWithLifecycle()
+    val syncState by settingsViewModel.syncState.collectAsStateWithLifecycle()
+    val lastSyncedAt by settingsViewModel.lastSyncedAt.collectAsStateWithLifecycle()
+    val diagnosticState by settingsViewModel.diagnosticState.collectAsStateWithLifecycle()
     var isExporting by remember { mutableStateOf(false) }
 
     val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()) }
