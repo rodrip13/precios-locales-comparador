@@ -55,9 +55,9 @@
         <item quantity="one">%1$d zona</item>
         <item quantity="other">%1$d zonas</item>
     </plurals>
-    <plurals name="store_list_delete_prices">
-        <item quantity="one">Se borra el precio de %1$d producto de este local.</item>
-        <item quantity="other">Se borran los precios de %1$d productos de este local.</item>
+    <plurals name="store_list_delete_records">
+        <item quantity="one">Se borra %1$d registro de precio de este local.</item>
+        <item quantity="other">Se borran %1$d registros de precio de este local.</item>
     </plurals>
 
     <!-- ═══ Alta / edición de local ═══════════════════════════════════════ -->

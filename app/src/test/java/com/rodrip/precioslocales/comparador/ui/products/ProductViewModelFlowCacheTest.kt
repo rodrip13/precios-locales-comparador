@@ -240,6 +240,9 @@ private class CountingPriceDao(private val delegate: RegistroPrecioDao) : Regist
     override suspend fun getAllRecordsForExport(): List<CsvExportRow> =
         delegate.getAllRecordsForExport()
 
+    override suspend fun countPriceRecordsForStore(storeId: Long): Int =
+        delegate.countPriceRecordsForStore(storeId)
+
     override suspend fun insertPriceRecord(record: RegistroPrecio): Long =
         delegate.insertPriceRecord(record)
 

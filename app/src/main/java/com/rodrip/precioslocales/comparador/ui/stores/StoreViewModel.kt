@@ -3,7 +3,6 @@ package com.rodrip.precioslocales.comparador.ui.stores
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rodrip.precioslocales.comparador.data.local.entity.LocalComercial
-import com.rodrip.precioslocales.comparador.data.local.model.ProductWithPrice
 import com.rodrip.precioslocales.comparador.data.model.UruguayGeo
 import com.rodrip.precioslocales.comparador.data.repository.MainRepository
 import kotlinx.coroutines.flow.Flow
@@ -12,6 +11,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -124,11 +125,34 @@ class StoreViewModel(private val repository: MainRepository) : ViewModel() {
     fun deleteStore(store: LocalComercial) { viewModelScope.launch { repository.deleteStore(store) } }
 
     /**
-     * Productos con precio en el local. Se usa para confirmar el borrado antes
-     * de que el CASCADE se lleve los registros de precio de ese local.
-     * null mientras la consulta todavía no devolvió nada.
+     * Registros de precio del local (NO productos).
+     *
+     * Al borrar un local, el CASCADE de `price_records.storeId -> stores.id` se lleva
+     * TODOS sus registros de precio: el diálogo de confirmación tiene que decir
+     * cuántos registros mueren, no cuántos productos tienen precio (#7). Un local
+     * puede tener 3 productos con 5 registros de precio en total.
+     *
+     * La cuenta sale de la API pública del repositorio (los productos con precio del
+     * local y el historial de cada uno). El DAO ya tiene la consulta de una sola vez
+     * (`RegistroPrecioDao.countPriceRecordsForStore`): cuando el repositorio la
+     * exponga, esta función puede delegar en ella (mismo número, una sola consulta).
+     *
+     * null mientras el conteo todavía no está: el botón de confirmar queda
+     * deshabilitado hasta que llega el número.
      */
-    fun getProductsWithPricesByStore(storeId: Long): StateFlow<List<ProductWithPrice>?> =
+    fun getPriceRecordCountForStore(storeId: Long): StateFlow<Int?> =
         repository.getProductsWithPricesByStore(storeId)
+            .map { productos ->
+                // Solo los productos con precio en el local aportan registros: cada uno
+                // aporta sus registros de precio en ese local.
+                var total = 0
+                for (producto in productos) {
+                    total += repository
+                        .getPriceHistoryForProductAtStore(producto.product.id, storeId)
+                        .first()
+                        .size
+                }
+                total
+            }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 }
