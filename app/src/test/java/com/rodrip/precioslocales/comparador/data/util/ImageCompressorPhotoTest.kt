@@ -141,4 +141,55 @@ class ImageCompressorPhotoTest {
 
         assertTrue(ImageCompressor.isLocalImageFile(context, foto.absolutePath))
     }
+
+    // ────────────────────────────────────────────────────────────────────────────
+    // 4) Abrir la foto persistida: ruta absoluta sin esquema (#10)
+    //
+    // Lo que se guarda en photoUri es una ruta de filesDir/images, sin esquema.
+    // El ContentResolver solo resuelve content://, file:// y android.resource://,
+    // así que pasársela a él reventaba con FileNotFoundException y la subida a
+    // Cloudinary de cualquier foto persistida fallaba.
+    // ────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun abre_una_ruta_absoluta_sin_esquema_como_archivo() {
+        val dir = File(context.filesDir, "images").apply { mkdirs() }
+        val foto = File(dir, "prod_persistida.jpg").apply { writeText("contenido-persistido") }
+
+        val stream = ImageCompressor.openImageStream(context, Uri.parse(foto.absolutePath))
+
+        assertNotNull("una foto persistida tiene que poder abrirse", stream)
+        assertEquals("contenido-persistido", stream!!.use { it.readBytes().toString(Charsets.UTF_8) })
+    }
+
+    @Test
+    fun una_ruta_sin_esquema_que_no_existe_devuelve_null() {
+        val inexistente = File(context.filesDir, "images/prod_que_no_existe.jpg").absolutePath
+
+        assertNull(
+            "si el archivo ya no está, no hay nada que abrir",
+            ImageCompressor.openImageStream(context, Uri.parse(inexistente))
+        )
+    }
+
+    @Test
+    fun un_content_uri_sigue_yendo_al_resolver() {
+        Shadows.shadowOf(context.contentResolver).registerInputStream(
+            galleryUri,
+            "contenido-de-galeria".byteInputStream()
+        )
+
+        val stream = ImageCompressor.openImageStream(context, galleryUri)
+
+        assertNotNull("un content:// sigue resolviéndose por el ContentResolver", stream)
+        assertEquals("contenido-de-galeria", stream!!.use { it.readBytes().toString(Charsets.UTF_8) })
+    }
+
+    @Test
+    fun una_url_remota_no_se_abre_como_archivo() {
+        assertNull(
+            "una URL en photoUri no es una foto local que se pueda comprimir",
+            ImageCompressor.openImageStream(context, Uri.parse("https://res.cloudinary.com/x/foto.jpg"))
+        )
+    }
 }

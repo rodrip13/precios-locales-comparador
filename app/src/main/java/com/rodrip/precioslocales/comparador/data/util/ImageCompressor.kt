@@ -10,8 +10,10 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.InputStream
 import java.util.UUID
 
 /**
@@ -42,10 +44,8 @@ object ImageCompressor {
      */
     fun compress(context: Context, uri: Uri): File? {
         return try {
-            val inputStream = context.contentResolver.openInputStream(uri) ?: return null
-            val original = BitmapFactory.decodeStream(inputStream)
-            inputStream.close()
-            original ?: return null
+            val original = openImageStream(context, uri)?.use { BitmapFactory.decodeStream(it) }
+                ?: return null
 
             val scaled = scaleBitmap(original)
             val outFile = File(imagesDir(context), "product_${System.currentTimeMillis()}.webp")
@@ -61,6 +61,36 @@ object ImageCompressor {
             Log.e(TAG, "Error comprimiendo: ${e.message}")
             null
         }
+    }
+
+    /**
+     * Abre la imagen sea cual sea su origen.
+     *
+     * Lo que se persiste en `photoUri` es una ruta absoluta de `filesDir/images`,
+     * sin esquema. `ContentResolver.openInputStream` solo resuelve `content://`,
+     * `file://` y `android.resource://`: una ruta "pelada" le revienta con
+     * `FileNotFoundException`, `compress` se comía la excepción y la subida a
+     * Cloudinary de una foto persistida fallaba siempre.
+     *
+     * El criterio es "no tiene `://`" y no `scheme == null`: en una ruta de
+     * Windows (`C:\...`) el parser de Uri ve la letra de la unidad como esquema.
+     */
+    internal fun openImageStream(context: Context, uri: Uri): InputStream? {
+        val raw = uri.toString()
+        if (!raw.contains("://")) {
+            val file = File(raw)
+            if (!file.isFile) {
+                Log.w(TAG, "La foto persistida ya no existe: $raw")
+                return null
+            }
+            return FileInputStream(file)
+        }
+        if (raw.startsWith("http://") || raw.startsWith("https://")) {
+            // Una URL remota no es una foto local: no hay nada que comprimir.
+            Log.w(TAG, "photoUri es una URL remota, no un archivo local: $raw")
+            return null
+        }
+        return context.contentResolver.openInputStream(uri)
     }
 
     suspend fun downloadAndSave(context: Context, url: String): String? = withContext(Dispatchers.IO) {
