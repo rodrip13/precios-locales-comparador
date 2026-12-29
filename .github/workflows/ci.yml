@@ -29,8 +29,21 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      # La imagen hosted ya trae el Android SDK con sus cmdline-tools. La action
+      # android-actions/setup-android@v3 falla en ubuntu-26.04: ve el sdkmanager
+      # preinstalado (16.0) como "versión incorrecta" y cae al paquete legacy
+      # `tools`, que ya no existe en el repositorio de Google. Se instalan a
+      # mano solo los paquetes que pide el proyecto (compileSdk 35, AGP 8.7.3).
+      - name: Preparar Android SDK
+        run: |
+          SDKMANAGER="$(command -v sdkmanager || ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | tail -n 1)"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "No se encontró sdkmanager" >&2
+            exit 1
+          fi
+          echo "sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
