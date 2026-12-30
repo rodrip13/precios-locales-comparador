@@ -108,18 +108,28 @@ class SyncManagerTest {
     }
 
     // ────────────────────────────────────────────────────────────────────────────
-    // 2) Pull exitoso: la marca de sync avanza
+    // 2) Pull exitoso: la marca avanza hasta la fecha más alta del servidor
     // ────────────────────────────────────────────────────────────────────────────
 
     @Test
-    fun si_el_pull_va_bien_avanza_la_marca_de_sync() = runTest {
+    fun si_el_pull_va_bien_avanza_la_marca_hasta_la_fecha_del_servidor() = runTest {
         val remote = FakeRemoteSource().apply {
             pullResponse = listOf(
                 RemoteProductDto(
                     remoteId = "remote-1",
                     barcode = "111",
                     name = "Leche",
-                    weightQuantity = "1L"
+                    weightQuantity = "1L",
+                    updatedAt = 5_000L,
+                    updatedAtFromServer = true
+                ),
+                RemoteProductDto(
+                    remoteId = "remote-2",
+                    barcode = "222",
+                    name = "Pan",
+                    weightQuantity = "1kg",
+                    updatedAt = 9_000L,
+                    updatedAtFromServer = true
                 )
             )
         }
@@ -127,14 +137,90 @@ class SyncManagerTest {
 
         val result = syncManager(remote, preferences).sync()
 
-        assertEquals(1, result.pulled)
-        assertEquals(1, preferences.saved.size)
-        assertTrue(
-            "la marca tiene que avanzar: ${preferences.saved}",
-            preferences.saved.first() > 1_000L
+        assertEquals(2, result.pulled)
+        assertEquals(
+            "la marca tiene que quedar en la fecha más alta que puso el servidor",
+            listOf(9_000L),
+            preferences.saved
         )
         assertTrue("no debería haber errores: ${result.errors}", result.errors.isEmpty())
         assertEquals("Leche", db.productoDao().getProductByBarcode("111")?.name)
+    }
+
+    @Test
+    fun un_pull_vacio_no_avanza_la_marca() = runTest {
+        val remote = FakeRemoteSource()
+        val preferences = FakeSyncPreferences(lastSyncedAt = 1_000L)
+
+        val result = syncManager(remote, preferences).sync()
+
+        assertEquals(0, result.pulled)
+        assertEquals(
+            "sin documentos nuevos no hay fecha de servidor con la que avanzar",
+            emptyList<Long>(),
+            preferences.saved
+        )
+        assertEquals(1_000L, preferences.lastSyncedAt)
+    }
+
+    @Test
+    fun los_documentos_viejos_con_fecha_de_cliente_no_avanzan_la_marca() = runTest {
+        // Un documento escrito por una versión vieja de la app, con el reloj
+        // del dispositivo desfasado hacia el futuro. Si la marca avanzara con
+        // esa fecha, el pull siguiente dejaría de traer todo lo nuevo.
+        val remote = FakeRemoteSource().apply {
+            pullResponse = listOf(
+                RemoteProductDto(
+                    remoteId = "remote-viejo",
+                    barcode = "333",
+                    name = "Arroz",
+                    weightQuantity = "1kg",
+                    updatedAt = 9_999_999_999_999L,
+                    updatedAtFromServer = false
+                )
+            )
+        }
+        val preferences = FakeSyncPreferences(lastSyncedAt = 1_000L)
+
+        val result = syncManager(remote, preferences).sync()
+
+        assertEquals("el documento igual se guarda", 1, result.pulled)
+        assertEquals(
+            "una fecha de cliente no puede mover la marca",
+            emptyList<Long>(),
+            preferences.saved
+        )
+        assertEquals(1_000L, preferences.lastSyncedAt)
+        assertEquals("Arroz", db.productoDao().getProductByBarcode("333")?.name)
+    }
+
+    @Test
+    fun la_marca_toma_la_fecha_del_servidor_aunque_haya_documentos_viejos() = runTest {
+        val remote = FakeRemoteSource().apply {
+            pullResponse = listOf(
+                RemoteProductDto(
+                    remoteId = "remote-viejo",
+                    barcode = "444",
+                    name = "Fideos",
+                    weightQuantity = "500g",
+                    updatedAt = 9_999_999_999_999L,
+                    updatedAtFromServer = false
+                ),
+                RemoteProductDto(
+                    remoteId = "remote-nuevo",
+                    barcode = "555",
+                    name = "Azúcar",
+                    weightQuantity = "1kg",
+                    updatedAt = 7_000L,
+                    updatedAtFromServer = true
+                )
+            )
+        }
+        val preferences = FakeSyncPreferences(lastSyncedAt = 1_000L)
+
+        syncManager(remote, preferences).sync()
+
+        assertEquals(listOf(7_000L), preferences.saved)
     }
 
     // ────────────────────────────────────────────────────────────────────────────

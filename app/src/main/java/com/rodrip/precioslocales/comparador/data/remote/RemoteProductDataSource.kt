@@ -3,7 +3,10 @@ package com.rodrip.precioslocales.comparador.data.remote
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.ktx.firestore
 import com.google.firebase.ktx.Firebase
 import com.rodrip.precioslocales.comparador.data.local.entity.Producto
@@ -12,6 +15,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import java.security.MessageDigest
+import java.util.Date
 
 /**
  * Resultado de subir un producto al catálogo compartido.
@@ -181,12 +185,16 @@ class RemoteProductDataSource(private val context: Context) : RemoteProductSourc
             // 3. Escribir documento en Firestore con id determinístico: dos
             // empujes del mismo barcode apuntan al mismo documento, así un
             // reintento no deja duplicados.
+            //
+            // La fecha la pone el servidor: con el reloj del dispositivo, dos
+            // celulares desfasados dejaban el catálogo ordenado mal y la marca
+            // de sync podía saltarse productos para siempre.
             val data = hashMapOf(
                 "barcode" to barcode,
                 "name" to product.name,
                 "weightQuantity" to product.weightQuantity,
                 "photoUrl" to remotePhotoUrl,
-                "updatedAt" to System.currentTimeMillis(),
+                "updatedAt" to FieldValue.serverTimestamp(),
                 "uploadedBy" to uploaderUid
             )
             val docRef = collection.document(documentIdForBarcode(barcode))
@@ -273,32 +281,30 @@ class RemoteProductDataSource(private val context: Context) : RemoteProductSourc
         return try {
             ensureAuth()
 
-            val pulled = mutableListOf<RemoteProductDto>()
-            var lastDocument: DocumentSnapshot? = null
+            // El campo `updatedAt` tiene dos formas: un `Timestamp` del servidor
+            // (lo que escribe esta versión) y el número que escribían las
+            // versiones viejas con el reloj del dispositivo. Firestore solo
+            // compara contra valores del mismo tipo, así que con una sola
+            // consulta los documentos viejos dejarían de aparecer y un install
+            // nuevo se perdería el catálogo existente. Se piden los dos y se
+            // mergea por id.
+            val pulled = LinkedHashMap<String, RemoteProductDto>()
 
-            while (true) {
-                var query = collection
+            val conFechaDeServidor = fetchPages(
+                collection
+                    .whereGreaterThan("updatedAt", Timestamp(Date(since)))
+                    .orderBy("updatedAt")
+            )
+            conFechaDeServidor.forEach { pulled[it.remoteId] = it }
+
+            val conFechaDeCliente = fetchPages(
+                collection
                     .whereGreaterThan("updatedAt", since)
                     .orderBy("updatedAt")
-                    .limit(PULL_PAGE_SIZE)
+            )
+            conFechaDeCliente.forEach { pulled.putIfAbsent(it.remoteId, it) }
 
-                val cursor = lastDocument
-                if (cursor != null) {
-                    query = query.startAfter(cursor)
-                }
-
-                val snapshot = query.get().await()
-                val documents = snapshot.documents
-                if (documents.isEmpty()) break
-
-                pulled += documents.mapNotNull { it.toDto() }
-
-                // Última página: no hay nada más que traer.
-                if (documents.size < PULL_PAGE_SIZE) break
-                lastDocument = documents.last()
-            }
-
-            pulled
+            pulled.values.toList()
         } catch (e: Exception) {
             // El pull NUNCA devuelve una lista vacía por error: si no se puede
             // traer el catálogo, el error tiene que llegar a la UI. Si se
@@ -309,6 +315,36 @@ class RemoteProductDataSource(private val context: Context) : RemoteProductSourc
             }
             throw e
         }
+    }
+
+    /**
+     * Recorre todas las páginas de una consulta del pull, de a
+     * [PULL_PAGE_SIZE] documentos.
+     */
+    private suspend fun fetchPages(baseQuery: Query): List<RemoteProductDto> {
+        val pulled = mutableListOf<RemoteProductDto>()
+        var lastDocument: DocumentSnapshot? = null
+
+        while (true) {
+            var query = baseQuery.limit(PULL_PAGE_SIZE)
+
+            val cursor = lastDocument
+            if (cursor != null) {
+                query = query.startAfter(cursor)
+            }
+
+            val snapshot = query.get().await()
+            val documents = snapshot.documents
+            if (documents.isEmpty()) break
+
+            pulled += documents.mapNotNull { it.toDto() }
+
+            // Última página: no hay nada más que traer.
+            if (documents.size < PULL_PAGE_SIZE) break
+            lastDocument = documents.last()
+        }
+
+        return pulled
     }
 
     /**
@@ -338,13 +374,24 @@ class RemoteProductDataSource(private val context: Context) : RemoteProductSourc
 
     // ─── Helper ───────────────────────────────────────────────────────────────
 
-    private fun com.google.firebase.firestore.DocumentSnapshot.toDto() = RemoteProductDto(
-        remoteId = id,
-        barcode = getString("barcode") ?: "",
-        name = getString("name") ?: "",
-        weightQuantity = getString("weightQuantity") ?: "",
-        photoUrl = getString("photoUrl"),
-        updatedAt = getLong("updatedAt") ?: 0L,
-        uploadedBy = getString("uploadedBy") ?: ""
-    )
+    private fun com.google.firebase.firestore.DocumentSnapshot.toDto(): RemoteProductDto {
+        // El campo puede ser un `Timestamp` (lo que escribe esta versión) o un
+        // número (lo que escribían las versiones viejas). Se lee el valor crudo
+        // porque `getTimestamp`/`getLong` hacen un cast y revientan si el tipo
+        // no es el que esperan.
+        val rawUpdatedAt = get("updatedAt")
+        val serverTime = (rawUpdatedAt as? Timestamp)?.toDate()?.time
+        val clientTime = (rawUpdatedAt as? Number)?.toLong()
+
+        return RemoteProductDto(
+            remoteId = id,
+            barcode = getString("barcode") ?: "",
+            name = getString("name") ?: "",
+            weightQuantity = getString("weightQuantity") ?: "",
+            photoUrl = getString("photoUrl"),
+            updatedAt = serverTime ?: clientTime ?: 0L,
+            uploadedBy = getString("uploadedBy") ?: "",
+            updatedAtFromServer = serverTime != null
+        )
+    }
 }
