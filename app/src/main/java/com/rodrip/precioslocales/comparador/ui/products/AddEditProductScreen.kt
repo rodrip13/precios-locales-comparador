@@ -41,6 +41,7 @@ import com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions
 import com.rodrip.precioslocales.comparador.BuildConfig
 import com.rodrip.precioslocales.comparador.R
 import com.rodrip.precioslocales.comparador.ui.components.BarcodeScannerView
+import com.rodrip.precioslocales.comparador.data.local.entity.Producto
 import com.rodrip.precioslocales.comparador.data.local.entity.displayImageUrl
 import com.rodrip.precioslocales.comparador.data.util.ImageCompressor
 import kotlinx.coroutines.Dispatchers
@@ -90,6 +91,9 @@ fun AddEditProductScreen(
     var isProcessingImage by rememberSaveable { mutableStateOf(false) }
     
     var showScanner by rememberSaveable { mutableStateOf(false) }
+    // Producto dueño del barcode cuando el alta choca con uno que ya existe
+    // (issue #8). Mientras no se confirme, no se guarda nada.
+    var barcodeConflict by remember { mutableStateOf<Producto?>(null) }
     val isEdit = productId != null
 
     val stores by viewModel.stores.collectAsStateWithLifecycle()
@@ -323,34 +327,19 @@ fun AddEditProductScreen(
         return
     }
 
-    Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            TopAppBar(
-                    title = { Text(stringResource(if (isEdit) R.string.product_edit_title else R.string.product_new_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back))
-                    }
-                }
-            )
-        },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = {
-                    if (isProcessingImage) return@ExtendedFloatingActionButton
-                    if (name.isBlank() || selectedStoreId == null) {
-                        scope.launch {
-                            snackbarHostState.showSnackbar(missingNameStoreMessage)
-                        }
-                        return@ExtendedFloatingActionButton
-                    }
-                    val parsedPrice = parsePriceInput(price)
-                    if (parsedPrice == null || parsedPrice <= 0.0) {
-                        // El error se ve en el campo de precio, no falla en silencio.
-                        priceErrorRes = validatePriceInput(price)
-                        return@ExtendedFloatingActionButton
-                    }
+    // Guardar. `mergeExistingBarcode` llega en `true` solo desde el diálogo de
+    // conflicto: el alta con un barcode que ya es de otro producto no pisa nada
+    // hasta que el usuario confirme (issue #8).
+    val saveProduct: (Boolean) -> Unit = { mergeExistingBarcode ->
+        if (!isProcessingImage) {
+            if (name.isBlank() || selectedStoreId == null) {
+                scope.launch { snackbarHostState.showSnackbar(missingNameStoreMessage) }
+            } else {
+                val parsedPrice = parsePriceInput(price)
+                if (parsedPrice == null || parsedPrice <= 0.0) {
+                    // El error se ve en el campo de precio, no falla en silencio.
+                    priceErrorRes = validatePriceInput(price)
+                } else {
                     viewModel.saveProductWithPrice(
                         storeId = selectedStoreId!!,
                         productId = productId ?: 0L,
@@ -361,6 +350,8 @@ fun AddEditProductScreen(
                         price = parsedPrice,
                         remoteId = remoteId,
                         remotePhotoUrl = remotePhotoUrl,
+                        mergeExistingBarcode = mergeExistingBarcode,
+                        onBarcodeConflict = { existing -> barcodeConflict = existing },
                         onError = { uiMessage ->
                             // El ViewModel devuelve el id del string y sus
                             // argumentos. Va context.getString y no
@@ -375,7 +366,53 @@ fun AddEditProductScreen(
                         },
                         onSuccess = onNavigateBack
                     )
-                },
+                }
+            }
+        }
+    }
+
+    barcodeConflict?.let { existing ->
+        AlertDialog(
+            onDismissRequest = { barcodeConflict = null },
+            title = { Text(stringResource(R.string.product_barcode_conflict_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.product_barcode_conflict_message,
+                        barcode.trim(),
+                        existing.name
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    barcodeConflict = null
+                    saveProduct(true)
+                }) { Text(stringResource(R.string.product_barcode_conflict_confirm)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { barcodeConflict = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
+    }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            TopAppBar(
+                    title = { Text(stringResource(if (isEdit) R.string.product_edit_title else R.string.product_new_title)) },
+                navigationIcon = {
+                    IconButton(onClick = onNavigateBack) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back))
+                    }
+                }
+            )
+        },
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = { saveProduct(false) },
                 icon = { 
                     if (isProcessingImage) {
                         CircularProgressIndicator(modifier = Modifier.size(24.dp), color = MaterialTheme.colorScheme.onPrimaryContainer)
