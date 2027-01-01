@@ -87,10 +87,9 @@ class SyncManager(
         }
 
         // ── FASE 2: PULL productos ────────────────────────────────────────────
-        // Margen de solapamiento: se pide un poco más de lo que se synced la
-        // última vez, así un producto publicado justo en el borde de la marca
-        // no se pierde y se tolera un desfasaje de reloj de hasta 5 minutos
-        // entre dispositivos. Los repetidos son idempotentes.
+        // Margen de solapamiento: se pide un poco más atrás de la marca para no
+        // perder un producto publicado justo en el borde. Los repetidos son
+        // idempotentes.
         val since = syncPreferences.getLastSyncedAtOnce() - PULL_OVERLAP_MS
         Log.d(TAG, "Buscando novedades en la nube desde: $since")
         var pullOk = true
@@ -142,7 +141,25 @@ class SyncManager(
         }
 
         if (pullOk) {
-            syncPreferences.saveLastSyncedAt(System.currentTimeMillis())
+            // La marca sale del servidor: el `updatedAt` más alto de los
+            // documentos traídos. Antes se guardaba `System.currentTimeMillis()`
+            // del dispositivo, y un celular con el reloj adelantado dejaba la
+            // marca por delante del catálogo: los productos que publicaban los
+            // demás en ese hueco no entraban nunca.
+            //
+            // Si el pull no trae ningún documento con fecha de servidor, la
+            // marca no se toca. Los documentos viejos (con el número que
+            // escribía la app anterior) no pueden marcar: un reloj desfasado
+            // hacia el futuro la envenenaría.
+            val maxServerTime = remoteProducts
+                .filter { it.updatedAtFromServer }
+                .maxOfOrNull { it.updatedAt }
+
+            if (maxServerTime != null) {
+                syncPreferences.saveLastSyncedAt(maxServerTime)
+            } else {
+                Log.d(TAG, "No se avanza lastSyncedAt: el pull no trajo documentos con fecha de servidor")
+            }
         } else {
             Log.w(TAG, "No se avanza lastSyncedAt porque el pull falló")
         }
@@ -162,16 +179,12 @@ class SyncManager(
         /**
          * Margen de solapamiento del pull, en milisegundos (5 minutos).
          *
-         * Cubre dos cosas: un producto publicado justo en el borde de la marca
-         * de sync no se pierde, y se tolera un desfasaje de reloj de hasta
-         * 5 minutos entre dispositivos (el `updatedAt` lo pone el dispositivo
-         * que sube, no el servidor).
+         * Cubre un producto publicado justo en el borde de la marca: se vuelve
+         * a pedir un poco más atrás y los repetidos son idempotentes.
          *
-         * Limitación conocida: un desfase mayor a 5 minutos sigue sin cubrirse.
-         * Arreglarlo de verdad requiere pasar `updatedAt` a
-         * `FieldValue.serverTimestamp()`, lo que obliga a migrar el tipo del
-         * watermark local (Long → Timestamp), el `toDto()` y las reglas, y a
-         * backfillear los documentos existentes. Queda como item propio.
+         * Ya no hace falta para tolerar desfasaje de reloj: el `updatedAt` lo
+         * pone el servidor y la marca sale del `updatedAt` más alto recibido,
+         * no del reloj del dispositivo.
          */
         const val PULL_OVERLAP_MS = 5 * 60 * 1000L
     }

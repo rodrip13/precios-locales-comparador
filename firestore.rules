@@ -25,7 +25,12 @@ service cloud.firestore {
              && data.weightQuantity.size() <= 64
              && data.photoUrl is string
              && data.photoUrl.size() <= 1024
-             && data.updatedAt is int
+             // `updatedAt` admite las dos formas que conviven en la colección:
+             // el `timestamp` que pone el servidor (lo que escribe la app
+             // actual) y el número que escribían las versiones viejas con el
+             // reloj del dispositivo. Si solo se aceptara `timestamp`, los
+             // documentos viejos no podrían recibir el `update` de `photoUrl`.
+             && (data.updatedAt is int || data.updatedAt is timestamp)
              && data.uploadedBy is string;
     }
 
