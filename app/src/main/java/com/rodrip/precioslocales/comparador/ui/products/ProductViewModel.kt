@@ -237,6 +237,18 @@ class ProductViewModel(private val repository: MainRepository) : ViewModel() {
         price: Double,
         remoteId: String? = null,
         remotePhotoUrl: String? = null,
+        /**
+         * `true` cuando el usuario ya vio que el barcode es de otro producto y
+         * confirmó que quiere actualizarlo. Sin esta confirmación, un alta con
+         * barcode repetido NO guarda nada y avisa por [onBarcodeConflict].
+         */
+        mergeExistingBarcode: Boolean = false,
+        /**
+         * Se llama cuando el alta choca con un barcode que ya es de otro
+         * producto. Trae el producto dueño para que la pantalla pueda
+         * mostrarle al usuario qué se va a actualizar.
+         */
+        onBarcodeConflict: (Producto) -> Unit = {},
         onError: (UiMessage) -> Unit = {},
         onSuccess: () -> Unit
     ) {
@@ -265,8 +277,6 @@ class ProductViewModel(private val repository: MainRepository) : ViewModel() {
             // Chequeo de colisión (#8): si ese barcode ya es de OTRO producto, no se
             // guarda nada. Sin este chequeo, el índice único de la migración 4→5
             // revienta el guardado con una SQLiteConstraintException.
-            // Al crear (productId == 0) no hay colisión: el producto con ese barcode
-            // se actualiza (merge), que es el comportamiento de siempre.
             if (productId != 0L && canonicalBarcode != null) {
                 val dueno = repository.getProductByBarcodeExcluding(canonicalBarcode, productId)
                 if (dueno != null) {
@@ -283,10 +293,24 @@ class ProductViewModel(private val repository: MainRepository) : ViewModel() {
             // ── 3. Armado del producto ─────────────────────────────────────
             // Se parte siempre del producto existente: reconstruir la entidad
             // desde cero pierde remoteId, remotePhotoUrl y createdAt.
+            //
+            // En el alta, un barcode que ya existe es un conflicto: antes se
+            // pisaba el producto ajeno en silencio (nombre, cantidad y foto) y
+            // el usuario creía que estaba creando uno nuevo. Ahora no se guarda
+            // nada hasta que confirme con `mergeExistingBarcode`.
+            val existingByBarcode = if (productId == 0L && canonicalBarcode != null) {
+                repository.getProductByBarcode(canonicalBarcode)
+            } else {
+                null
+            }
+            if (existingByBarcode != null && !mergeExistingBarcode) {
+                onBarcodeConflict(existingByBarcode)
+                return@launch
+            }
+
             val existing = when {
                 productId != 0L -> repository.getProductById(productId)
-                canonicalBarcode != null -> repository.getProductByBarcode(canonicalBarcode)
-                else -> null
+                else -> existingByBarcode
             }
 
             val updated = existing?.copy(

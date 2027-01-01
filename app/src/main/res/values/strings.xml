@@ -134,6 +134,11 @@
     <string name="error_product_barcode_exists">El código de barras %1$s ya lo tiene el producto \"%2$s\"</string>
     <string name="error_product_barcode_foreign">Ese código de barras ya pertenece a otro producto</string>
     <string name="error_product_save_failed">No se pudo guardar el producto</string>
+    <!-- Conflicto de barcode en el alta: el código ya es de otro producto y
+         guardar lo pisaría. Se avisa antes de tocar nada. -->
+    <string name="product_barcode_conflict_title">Código de barras repetido</string>
+    <string name="product_barcode_conflict_message">Ya existe un producto con el código %1$s (%2$s). ¿Querés actualizar ese producto y agregar el precio en este local?</string>
+    <string name="product_barcode_conflict_confirm">Actualizar y agregar</string>
     <string name="error_photo_copy_failed">No se pudo copiar la foto, se guardará sin imagen</string>
     <string name="error_unknown">Error desconocido</string>
 

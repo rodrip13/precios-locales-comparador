@@ -350,4 +350,97 @@ class ProductViewModelSaveTest {
         assertTrue("el precio no se puede redondear a 25", registro.price != 25.0)
         assertTrue("el precio no se puede redondear a 26", registro.price != 26.0)
     }
+
+    // ────────────────────────────────────────────────────────────────────────────
+    // 6) Alta con barcode repetido: no se pisa nada hasta que el usuario confirme
+    // ────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun alta_con_barcode_existente_no_guarda_nada_hasta_confirmar() = runTest {
+        val storeId = crearLocal()
+        val idExistente = db.productoDao().insertProduct(
+            Producto(
+                barcode = "111",
+                name = "Leche",
+                weightQuantity = "1L",
+                photoUri = "file:///local/leche.jpg"
+            )
+        )
+
+        val viewModel = ProductViewModel(repository)
+        var conflicto: Producto? = null
+        var error: UiMessage? = null
+        var guardado = false
+        viewModel.saveProductWithPrice(
+            storeId = storeId,
+            productId = 0L,
+            barcode = " 111 ", // con espacios: el chequeo compara contra el valor canónico
+            name = "Leche descremada",
+            weightQuantity = "1L",
+            photoUri = null,
+            price = 30.0,
+            onBarcodeConflict = { conflicto = it },
+            onError = { error = it },
+            onSuccess = { guardado = true }
+        )
+        advanceUntilIdle()
+
+        assertFalse("sin confirmación no se puede guardar", guardado)
+        assertNotNull("tiene que avisar el conflicto", conflicto)
+        assertEquals("el conflicto es del producto dueño del barcode", idExistente, conflicto!!.id)
+        assertEquals("el conflicto no es un error de guardado", null, error)
+
+        // El producto ajeno quedó intacto y no se agregó ningún precio.
+        val sinCambios = db.productoDao().getProductById(idExistente)
+        assertEquals("Leche", sinCambios?.name)
+        assertEquals(
+            0,
+            db.registroPrecioDao().getPriceHistoryForProduct(idExistente).first().size
+        )
+    }
+
+    @Test
+    fun alta_con_confirmacion_actualiza_el_producto_existente_y_agrega_el_precio() = runTest {
+        val storeId = crearLocal()
+        val idExistente = db.productoDao().insertProduct(
+            Producto(
+                barcode = "111",
+                name = "Leche",
+                weightQuantity = "1L",
+                photoUri = "file:///local/leche.jpg"
+            )
+        )
+
+        val viewModel = ProductViewModel(repository)
+        var conflicto: Producto? = null
+        var guardado = false
+        viewModel.saveProductWithPrice(
+            storeId = storeId,
+            productId = 0L,
+            barcode = "111",
+            name = "Leche descremada",
+            weightQuantity = "1L",
+            photoUri = "file:///local/leche.jpg",
+            price = 30.0,
+            mergeExistingBarcode = true,
+            onBarcodeConflict = { conflicto = it },
+            onSuccess = { guardado = true }
+        )
+        advanceUntilIdle()
+
+        assertTrue("con la confirmación tiene que guardar", guardado)
+        assertEquals("ya confirmado, no vuelve a avisar", null, conflicto)
+
+        val actualizado = db.productoDao().getProductById(idExistente)
+        assertEquals("Leche descremada", actualizado?.name)
+        assertEquals(
+            "no puede haber dos productos con el mismo barcode",
+            1,
+            db.productoDao().getAllProducts().first().size
+        )
+        val registros = db.registroPrecioDao()
+            .getPriceHistoryForProductAtStore(idExistente, storeId).first()
+        assertEquals(1, registros.size)
+        assertEquals(30.0, registros.first().price, 0.0)
+    }
 }
